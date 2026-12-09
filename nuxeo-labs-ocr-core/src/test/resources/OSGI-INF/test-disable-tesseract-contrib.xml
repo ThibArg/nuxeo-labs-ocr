@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<component name="nuxeo.labs.ocr.test.disable.tesseract">
+
+  <require>nuxeo.labs.ocr.tesseract</require>
+
+  <extension target="nuxeo.labs.ocr.service" point="provider">
+    <provider name="tesseract" enabled="false" />
+  </extension>
+
+</component>

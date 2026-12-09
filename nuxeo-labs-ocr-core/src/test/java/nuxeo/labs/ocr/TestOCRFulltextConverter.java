@@ -1,0 +1,139 @@
+/*
+ * (C) Copyright 2026 Nuxeo (http://nuxeo.com/) and others.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * Contributors:
+ *     Thibaud Arguillere
+ *     (Code initially generated with the help of Claude Code)
+ */
+package nuxeo.labs.ocr;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeTrue;
+
+import java.io.IOException;
+
+import jakarta.inject.Inject;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.nuxeo.ecm.core.api.Blob;
+import org.nuxeo.ecm.core.api.blobholder.SimpleBlobHolder;
+import org.nuxeo.ecm.core.convert.api.ConversionService;
+import org.nuxeo.ecm.core.test.CoreFeature;
+import org.nuxeo.ecm.platform.commandline.executor.api.CommandLineExecutorService;
+import org.nuxeo.runtime.test.runner.Deploy;
+import org.nuxeo.runtime.test.runner.Features;
+import org.nuxeo.runtime.test.runner.FeaturesRunner;
+import org.nuxeo.runtime.test.runner.WithFrameworkProperty;
+
+import nuxeo.labs.ocr.convert.OCRFulltextConverter;
+
+/**
+ * Tests the fulltext integration through {@code any2text}, the converter the fulltext indexing of Nuxeo calls. The
+ * OCR itself is done by {@link MockOCRProvider}, set as the default provider.
+ */
+@RunWith(FeaturesRunner.class)
+@Features(CoreFeature.class)
+@Deploy("nuxeo.labs.ocr.nuxeo-labs-ocr-core")
+@Deploy("nuxeo.labs.ocr.nuxeo-labs-ocr-core.tests:OSGI-INF/test-mock-provider-contrib.xml")
+@WithFrameworkProperty(name = OCRService.DEFAULT_PROVIDER_PROPERTY, value = MockOCRProvider.NAME)
+public class TestOCRFulltextConverter {
+
+    protected static final String OCR_TEXT = "mock text mocklang";
+
+    protected static final String PDF_TEXT = "This PDF has a real text layer, long enough to be trusted as is by the "
+            + "fulltext converter.";
+
+    @Inject
+    protected ConversionService conversionService;
+
+    @Inject
+    protected CommandLineExecutorService commandLineService;
+
+    protected String fulltext(Blob blob) throws IOException {
+        return conversionService.convert("any2text", new SimpleBlobHolder(blob), null).getBlob().getString();
+    }
+
+    protected void assumePdfToText() {
+        assumeTrue("pdftotext is not installed", commandLineService.getCommandAvailability("pdftotext").isAvailable());
+    }
+
+    @Test
+    public void testConverterTakesOverPdfAndImages() {
+        assertEquals("ocrFulltext", conversionService.getConverterName("application/pdf", "text/plain"));
+        assertEquals("ocrFulltext", conversionService.getConverterName("image/png", "text/plain"));
+    }
+
+    // ==================== Disabled (default): same as the platform ====================
+
+    @Test
+    public void testDisabledImageHasNoText() throws Exception {
+        assertEquals("", fulltext(OCRTestUtils.imageBlob("ignored")));
+    }
+
+    @Test
+    public void testDisabledScannedPdfIsNotOCRed() throws Exception {
+        assumePdfToText();
+        assertEquals("", fulltext(OCRTestUtils.scannedPdfBlob("ignored")).strip());
+    }
+
+    @Test
+    public void testDisabledTextPdfIsExtracted() throws Exception {
+        assumePdfToText();
+        assertTrue(fulltext(OCRTestUtils.textPdfBlob(PDF_TEXT)).contains(PDF_TEXT));
+    }
+
+    // ==================== Enabled ====================
+
+    @Test
+    @WithFrameworkProperty(name = OCRFulltextConverter.PROP_ENABLED, value = "true")
+    public void testEnabledImageIsOCRed() throws Exception {
+        assertEquals(OCR_TEXT, fulltext(OCRTestUtils.imageBlob("ignored")));
+    }
+
+    @Test
+    @WithFrameworkProperty(name = OCRFulltextConverter.PROP_ENABLED, value = "true")
+    public void testEnabledScannedPdfIsOCRed() throws Exception {
+        assumePdfToText();
+        assertEquals(OCR_TEXT, fulltext(OCRTestUtils.scannedPdfBlob("ignored")));
+    }
+
+    @Test
+    @WithFrameworkProperty(name = OCRFulltextConverter.PROP_ENABLED, value = "true")
+    public void testEnabledTextPdfIsNotOCRed() throws Exception {
+        assumePdfToText();
+        String text = fulltext(OCRTestUtils.textPdfBlob(PDF_TEXT));
+        assertTrue(text, text.contains(PDF_TEXT));
+        assertTrue(text, !text.contains(OCR_TEXT));
+    }
+
+    @Test
+    @WithFrameworkProperty(name = OCRFulltextConverter.PROP_ENABLED, value = "true")
+    @WithFrameworkProperty(name = OCRFulltextConverter.PROP_PDF_MIN_CHARS, value = "1000")
+    public void testEnabledShortTextPdfIsOCRed() throws Exception {
+        assumePdfToText();
+        // The text layer is below the threshold: the PDF is treated as a scan
+        assertEquals(OCR_TEXT, fulltext(OCRTestUtils.textPdfBlob(PDF_TEXT)));
+    }
+
+    @Test
+    @WithFrameworkProperty(name = OCRFulltextConverter.PROP_ENABLED, value = "true")
+    @WithFrameworkProperty(name = OCRService.DEFAULT_PROVIDER_PROPERTY, value = "nope")
+    public void testEnabledOcrFailureDoesNotBreakIndexing() throws Exception {
+        // The default provider does not exist: the OCR fails, the fulltext is just empty
+        assertEquals("", fulltext(OCRTestUtils.imageBlob("ignored")));
+    }
+}

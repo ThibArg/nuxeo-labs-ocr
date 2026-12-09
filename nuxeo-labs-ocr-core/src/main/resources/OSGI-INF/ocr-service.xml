@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<component name="nuxeo.labs.ocr.service">
+
+  <implementation class="nuxeo.labs.ocr.OCRServiceImpl" />
+
+  <service>
+    <provide interface="nuxeo.labs.ocr.OCRService" />
+  </service>
+
+  <extension-point name="provider">
+    <documentation>
+      Registers an OCR provider (an OCR engine). The class must implement nuxeo.labs.ocr.OCRProvider and have a
+      public no-argument constructor.
+
+      The provider used when a caller does not name one is set in nuxeo.conf:
+      <code>
+        nuxeo.labs.ocr.default.provider=tesseract
+      </code>
+
+      Example:
+      <code>
+        <extension target="nuxeo.labs.ocr.service" point="provider">
+          <provider name="myEngine" class="my.plugin.MyOCRProvider">
+            <parameter name="endpoint">https://ocr.example.com</parameter>
+          </provider>
+        </extension>
+      </code>
+
+      A contribution with the same name replaces the previous one. To remove a provider:
+      <code>
+        <provider name="tesseract" enabled="false" />
+      </code>
+    </documentation>
+    <object class="nuxeo.labs.ocr.OCRProviderDescriptor" />
+  </extension-point>
+
+</component>

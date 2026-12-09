@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<component name="nuxeo.labs.ocr.test.mock.provider">
+
+  <require>nuxeo.labs.ocr.tesseract</require>
+
+  <extension target="nuxeo.labs.ocr.service" point="provider">
+    <provider name="mock" class="nuxeo.labs.ocr.MockOCRProvider">
+      <parameter name="text">mock text</parameter>
+    </provider>
+  </extension>
+
+</component>

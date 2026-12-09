@@ -1,0 +1,76 @@
+/*
+ * (C) Copyright 2026 Nuxeo (http://nuxeo.com/) and others.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * Contributors:
+ *     Thibaud Arguillere
+ *     (Code initially generated with the help of Claude Code)
+ */
+package nuxeo.labs.ocr;
+
+import java.util.List;
+
+import org.nuxeo.ecm.core.api.Blob;
+import org.nuxeo.ecm.core.api.Blobs;
+
+/**
+ * Provider that runs no OCR: it returns the text of its contribution, followed by the languages it was called with.
+ * It lets the tests of the service, the operations and the converter run without Tesseract.
+ */
+public class MockOCRProvider implements OCRProvider {
+
+    public static final String NAME = "mock";
+
+    public static final String DEFAULT_LANGUAGES = "mocklang";
+
+    public static final String PDF_CONTENT = "mock searchable pdf";
+
+    // The last options received, for the tests to check what the callers passed
+    public static volatile OCROptions lastOptions;
+
+    protected String text;
+
+    @Override
+    public void init(OCRProviderDescriptor descriptor) {
+        text = descriptor.getParameters().get("text");
+    }
+
+    @Override
+    public boolean isAvailable() {
+        return true;
+    }
+
+    @Override
+    public String getDefaultLanguages() {
+        return DEFAULT_LANGUAGES;
+    }
+
+    @Override
+    public List<String> getAvailableLanguages() {
+        return List.of(DEFAULT_LANGUAGES, "otherlang");
+    }
+
+    @Override
+    public List<String> getSupportedMimeTypes() {
+        return List.of("application/pdf", "image/png");
+    }
+
+    @Override
+    public OCRResult ocr(Blob blob, OCROptions options) {
+        lastOptions = options;
+        String languages = options.languages() == null ? DEFAULT_LANGUAGES : options.languages();
+        Blob pdf = options.searchablePdf() ? Blobs.createBlob(PDF_CONTENT, "application/pdf") : null;
+        return new OCRResult(NAME, languages, text + " " + languages, pdf, 1, 0);
+    }
+}

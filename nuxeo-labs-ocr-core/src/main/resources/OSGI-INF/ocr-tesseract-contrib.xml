@@ -1,0 +1,60 @@
+<?xml version="1.0"?>
+<component name="nuxeo.labs.ocr.tesseract">
+
+  <require>nuxeo.labs.ocr.service</require>
+  <require>org.nuxeo.ecm.platform.commandline.executor.service.defaultContrib</require>
+
+  <!-- ========== The Tesseract provider ========== -->
+  <extension target="nuxeo.labs.ocr.service" point="provider">
+    <provider name="tesseract" class="nuxeo.labs.ocr.tesseract.TesseractOCRProvider" />
+  </extension>
+
+  <!-- ========== Command lines ========== -->
+  <!--
+    #{options} is a list built by TesseractOCRProvider: [tessdata-dir] + languages + page segmentation mode,
+    then the output formats. Override a command (same name) to change the binary path or the time limit.
+  -->
+  <extension target="org.nuxeo.ecm.platform.commandline.executor.service.CommandLineExecutorComponent"
+    point="command">
+
+    <command name="ocr-tesseract" enabled="true">
+      <commandLine>tesseract</commandLine>
+      <parameterString>#{inputFilePath} #{outputBasePath} #{options}</parameterString>
+      <testParameterString>--version</testParameterString>
+      <timeout>${nuxeo.labs.ocr.tesseract.timeout:=1800s}</timeout>
+      <installationDirective>Tesseract must be installed in the Nuxeo Docker image, see the README of nuxeo-labs-ocr.</installationDirective>
+    </command>
+
+    <command name="ocr-tesseract-list-langs" enabled="true">
+      <commandLine>tesseract</commandLine>
+      <parameterString>--list-langs #{options}</parameterString>
+      <testParameterString>--version</testParameterString>
+      <timeout>60s</timeout>
+      <installationDirective>Tesseract must be installed in the Nuxeo Docker image, see the README of nuxeo-labs-ocr.</installationDirective>
+    </command>
+
+    <command name="ocr-pdftoppm" enabled="true">
+      <commandLine>pdftoppm</commandLine>
+      <parameterString>-r #{dpi} -f 1 -l #{lastPage} -#{imageFormat} #{inputFilePath} #{outputPrefix}</parameterString>
+      <testParameterString>-v</testParameterString>
+      <timeout>${nuxeo.labs.ocr.tesseract.timeout:=1800s}</timeout>
+      <installationDirective>pdftoppm (poppler-utils) must be installed, it is part of the Nuxeo Docker image.</installationDirective>
+    </command>
+
+  </extension>
+
+  <!-- ========== Environment of the tesseract command ========== -->
+  <!--
+    One thread per OCR process: several OCR can run at the same time (one per Nuxeo worker thread),
+    and Tesseract would otherwise use up to 4 cores for each of them.
+  -->
+  <extension target="org.nuxeo.ecm.platform.commandline.executor.service.CommandLineExecutorComponent"
+    point="environment">
+    <environment name="tesseract">
+      <parameters>
+        <parameter name="OMP_THREAD_LIMIT">${nuxeo.labs.ocr.tesseract.threads:=1}</parameter>
+      </parameters>
+    </environment>
+  </extension>
+
+</component>

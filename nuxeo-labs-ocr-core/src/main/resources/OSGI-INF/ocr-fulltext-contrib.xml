@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<component name="nuxeo.labs.ocr.fulltext">
+
+  <!-- Must be registered after pdf2text: the last converter registered for a mime type pair wins -->
+  <require>org.nuxeo.ecm.core.convert.plugins</require>
+  <require>nuxeo.labs.ocr.service</require>
+
+  <!--
+    Text extractor used by the fulltext indexing for PDFs and images.
+    It behaves exactly like the default platform unless nuxeo.labs.ocr.fulltext.enabled=true in nuxeo.conf.
+    See nuxeo.labs.ocr.convert.OCRFulltextConverter.
+  -->
+  <extension target="org.nuxeo.ecm.core.convert.service.ConversionServiceImpl" point="converter">
+    <converter name="ocrFulltext" class="nuxeo.labs.ocr.convert.OCRFulltextConverter">
+      <sourceMimeType>application/pdf</sourceMimeType>
+      <sourceMimeType>image/png</sourceMimeType>
+      <sourceMimeType>image/jpeg</sourceMimeType>
+      <sourceMimeType>image/tiff</sourceMimeType>
+      <sourceMimeType>image/bmp</sourceMimeType>
+      <destinationMimeType>text/plain</destinationMimeType>
+    </converter>
+  </extension>
+
+</component>

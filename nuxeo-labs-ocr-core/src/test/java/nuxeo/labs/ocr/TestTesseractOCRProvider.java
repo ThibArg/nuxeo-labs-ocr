@@ -1,0 +1,205 @@
+/*
+ * (C) Copyright 2026 Nuxeo (http://nuxeo.com/) and others.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * Contributors:
+ *     Thibaud Arguillere
+ *     (Code initially generated with the help of Claude Code)
+ */
+package nuxeo.labs.ocr;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeTrue;
+
+import java.io.File;
+import java.util.Map;
+
+import jakarta.inject.Inject;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.nuxeo.common.Environment;
+import org.nuxeo.ecm.core.api.Blob;
+import org.nuxeo.ecm.core.api.Blobs;
+import org.nuxeo.ecm.core.api.NuxeoException;
+import org.nuxeo.ecm.core.test.CoreFeature;
+import org.nuxeo.ecm.platform.commandline.executor.api.CommandLineExecutorService;
+import org.nuxeo.runtime.test.runner.Deploy;
+import org.nuxeo.runtime.test.runner.Features;
+import org.nuxeo.runtime.test.runner.FeaturesRunner;
+import org.nuxeo.runtime.test.runner.WithFrameworkProperty;
+
+import nuxeo.labs.ocr.tesseract.TesseractOCRProvider;
+
+/**
+ * Runs the real Tesseract. The tests that need it are skipped when {@code tesseract}, {@code pdftoppm} or the English
+ * language are not installed on the machine.
+ */
+@RunWith(FeaturesRunner.class)
+@Features(CoreFeature.class)
+@Deploy("nuxeo.labs.ocr.nuxeo-labs-ocr-core")
+public class TestTesseractOCRProvider {
+
+    protected static final String TEXT_1 = "Nuxeo scanned invoice";
+
+    protected static final String TEXT_2 = "Second page content";
+
+    @Inject
+    protected OCRService ocrService;
+
+    @Inject
+    protected CommandLineExecutorService commandLineService;
+
+    protected OCRProvider provider;
+
+    @Before
+    public void setUp() {
+        provider = ocrService.getProvider(TesseractOCRProvider.NAME);
+    }
+
+    protected void assumeTesseract() {
+        assumeTrue("tesseract is not installed", provider.isAvailable());
+        assumeTrue("pdftoppm is not installed",
+                commandLineService.getCommandAvailability(TesseractOCRProvider.CMD_PDFTOPPM).isAvailable());
+        assumeTrue("The eng language is not installed", provider.getAvailableLanguages().contains("eng"));
+    }
+
+    @Test
+    public void testImage() throws Exception {
+        assumeTesseract();
+        OCRResult result = provider.ocr(OCRTestUtils.imageBlob(TEXT_1), OCROptions.text("eng"));
+        assertTrue(result.text(), result.text().contains(TEXT_1));
+        assertEquals(TesseractOCRProvider.NAME, result.provider());
+        assertEquals("eng", result.languages());
+        assertEquals(1, result.pageCount());
+        assertNull(result.searchablePdf());
+    }
+
+    @Test
+    public void testImageWithoutMimeType() throws Exception {
+        assumeTesseract();
+        Blob blob = OCRTestUtils.imageBlob(TEXT_1);
+        // The type is then found from the file extension
+        blob.setMimeType("application/octet-stream");
+        assertTrue(provider.ocr(blob, OCROptions.text("eng")).text().contains(TEXT_1));
+    }
+
+    @Test
+    public void testScannedPdf() throws Exception {
+        assumeTesseract();
+        OCRResult result = provider.ocr(OCRTestUtils.scannedPdfBlob(TEXT_1, TEXT_2), OCROptions.text("eng"));
+        assertEquals(2, result.pageCount());
+        assertTrue(result.text(), result.text().contains(TEXT_1));
+        assertTrue(result.text(), result.text().contains(TEXT_2));
+        // Pages are in order, and separated by line breaks rather than form feeds
+        assertTrue(result.text().indexOf(TEXT_1) < result.text().indexOf(TEXT_2));
+        assertEquals(-1, result.text().indexOf('\f'));
+    }
+
+    @Test
+    @WithFrameworkProperty(name = TesseractOCRProvider.PROP_MAX_PAGES, value = "1")
+    public void testMaxPages() throws Exception {
+        assumeTesseract();
+        OCRResult result = provider.ocr(OCRTestUtils.scannedPdfBlob(TEXT_1, TEXT_2), OCROptions.text("eng"));
+        assertEquals(1, result.pageCount());
+        assertTrue(result.text(), result.text().contains(TEXT_1));
+        assertEquals(-1, result.text().indexOf(TEXT_2));
+    }
+
+    @Test
+    public void testSearchablePdf() throws Exception {
+        assumeTesseract();
+        OCRResult result = provider.ocr(OCRTestUtils.scannedPdfBlob(TEXT_1, TEXT_2),
+                OCROptions.searchablePdf("eng"));
+        assertTrue(result.text(), result.text().contains(TEXT_1));
+        Blob pdf = result.searchablePdf();
+        assertNotNull(pdf);
+        assertEquals("application/pdf", pdf.getMimeType());
+        assertEquals("scan-ocr.pdf", pdf.getFilename());
+        // The PDF made by Tesseract now has a text layer
+        String text = OCRTestUtils.pdfText(pdf);
+        assertTrue(text, text.contains(TEXT_1));
+        assertTrue(text, text.contains(TEXT_2));
+    }
+
+    @Test
+    public void testProviderParameters() throws Exception {
+        assumeTesseract();
+        // psm 6 = a single block of text, at a lower resolution
+        var options = new OCROptions("eng", false, Map.of("psm", "6", "dpi", "200"));
+        OCRResult result = provider.ocr(OCRTestUtils.scannedPdfBlob(TEXT_1), options);
+        assertTrue(result.text(), result.text().contains(TEXT_1));
+    }
+
+    @Test
+    public void testNoWorkFolderIsLeftBehind() throws Exception {
+        assumeTesseract();
+        provider.ocr(OCRTestUtils.scannedPdfBlob(TEXT_1), OCROptions.searchablePdf("eng"));
+        File[] left = Environment.getDefault().getTemp().listFiles((dir, name) -> name.startsWith("nxocr-"));
+        assertEquals(0, left == null ? 0 : left.length);
+    }
+
+    @Test
+    public void testLanguageNotInstalled() throws Exception {
+        assumeTesseract();
+        Blob blob = OCRTestUtils.imageBlob(TEXT_1);
+        var e = assertThrows(NuxeoException.class, () -> provider.ocr(blob, OCROptions.text("eng+zzz")));
+        assertTrue(e.getMessage(), e.getMessage().contains("not installed: [zzz]"));
+        assertEquals(400, e.getStatusCode());
+    }
+
+    @Test
+    @WithFrameworkProperty(name = TesseractOCRProvider.PROP_DATA_DIR, value = "/no/such/folder")
+    public void testDataDirMustExist() throws Exception {
+        Blob blob = OCRTestUtils.imageBlob(TEXT_1);
+        var e = assertThrows(NuxeoException.class, () -> provider.ocr(blob, OCROptions.text("eng")));
+        assertTrue(e.getMessage(), e.getMessage().contains(TesseractOCRProvider.PROP_DATA_DIR));
+    }
+
+    // ==================== No Tesseract needed below ====================
+
+    @Test
+    public void testMalformedLanguagesAreRejected() throws Exception {
+        Blob blob = OCRTestUtils.imageBlob(TEXT_1);
+        for (String languages : new String[] { "eng fra", "eng;rm -rf", "../../etc/passwd", "eng+", "+eng", "-l",
+                "eng,fra" }) {
+            var e = assertThrows(languages, NuxeoException.class,
+                    () -> provider.ocr(blob, OCROptions.text(languages)));
+            assertTrue(e.getMessage(), e.getMessage().contains("Invalid OCR language(s)"));
+        }
+    }
+
+    @Test
+    public void testUnsupportedBlob() {
+        Blob blob = Blobs.createBlob("some text", "text/plain", null, "note.txt");
+        var e = assertThrows(NuxeoException.class, () -> provider.ocr(blob, OCROptions.DEFAULT));
+        assertTrue(e.getMessage(), e.getMessage().contains("does not support"));
+        assertEquals(400, e.getStatusCode());
+    }
+
+    @Test
+    public void testInvalidProviderParameters() throws Exception {
+        Blob blob = OCRTestUtils.imageBlob(TEXT_1);
+        // Rejected before any command runs: a malformed value, then an out of range one
+        assertThrows(NuxeoException.class,
+                () -> provider.ocr(blob, new OCROptions("eng", false, Map.of("psm", "six"))));
+        assertThrows(NuxeoException.class,
+                () -> provider.ocr(blob, new OCROptions("eng", false, Map.of("dpi", "5000"))));
+    }
+}

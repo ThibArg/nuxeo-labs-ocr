@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<component name="nuxeo.labs.ocr.operations">
+
+  <extension target="org.nuxeo.ecm.core.operation.OperationServiceComponent" point="operations">
+    <operation class="nuxeo.labs.ocr.automation.OCRExtractTextOp" />
+    <operation class="nuxeo.labs.ocr.automation.OCRToSearchablePdfOp" />
+    <operation class="nuxeo.labs.ocr.automation.OCRGetInfoOp" />
+  </extension>
+
+</component>

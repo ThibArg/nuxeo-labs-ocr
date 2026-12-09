@@ -1,0 +1,6 @@
+Manifest-Version: 1.0
+Bundle-ManifestVersion: 1
+Bundle-Name: nuxeo-labs-ocr-core-tests
+Bundle-SymbolicName: nuxeo.labs.ocr.nuxeo-labs-ocr-core.tests;singleton=true
+Bundle-Vendor: nuxeo.labs.ocr
+Nuxeo-Component: OSGI-INF/test-mock-provider-contrib.xml

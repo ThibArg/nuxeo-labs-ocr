@@ -1,0 +1,12 @@
+Bundle-ActivationPolicy: lazy
+Bundle-ClassPath: .
+Manifest-Version: 1.0
+Bundle-Vendor: nuxeo.labs.ocr
+Bundle-Version: 2025.1.0
+Bundle-Name: nuxeo-labs-ocr-core
+Bundle-ManifestVersion: 2
+Bundle-SymbolicName: nuxeo.labs.ocr.nuxeo-labs-ocr-core;singleton=true
+Nuxeo-Component: OSGI-INF/ocr-service.xml,
+ OSGI-INF/ocr-tesseract-contrib.xml,
+ OSGI-INF/ocr-operations-contrib.xml,
+ OSGI-INF/ocr-fulltext-contrib.xml
