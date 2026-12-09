@@ -1,17 +1,29 @@
 # Nuxeo Labs OCR
 
-A Nuxeo LTS 2025 plugin that adds OCR to Nuxeo: extract the text of scanned PDFs and images, build searchable PDFs, and (optionally) OCR documents automatically when their file changes, or make scans searchable in the fulltext index.
+A Nuxeo LTS 2025 plugin that adds OCR to Nuxeo: extract the text of scanned PDFs and images and build searchable PDFs, on demand or automatically:
+
+* **On demand**: Use the misc [operations](#automation-operations) to perform the OCR whenevr your business logic requires it
+* **Automatic extraction** is done using one of two optional features, both disabled by default:
+  * **Automatic OCR**: OCR a document when its file changes and store the text on the document, in a dedicated Facet/schema.
+  * **Fulltext option**: make scans findable by the search of Nuxeo, without storing anything on the document.
+  * They are two different things: see [Automatic OCR vs Fulltext](#automatic-ocr-vs-fulltext)
 
 OCR is exposed as a **service with pluggable providers**. The plugin ships one provider, [Tesseract](https://github.com/tesseract-ocr/tesseract), which is the default. Other OCR engines can be added later, by this plugin or by yours, without changing the operations or the code calling the service.
 
 > [!IMPORTANT]
-> Installing the Marketplace package is not enough: **Tesseract must be installed in your Nuxeo Docker image**. A Marketplace package is installed by the `nuxeo` user and cannot install system packages. See [Install Tesseract](#install-tesseract-in-the-nuxeo-docker-image): it is three lines in your Dockerfile.
+> Installing the Marketplace package is not enough: **Tesseract must be installed in your Nuxeo Docker image**. A Marketplace package is installed by the `nuxeo` user and cannot install system packages. See [Install Tesseract](#install-tesseract-in-the-nuxeo-docker-image): it is a couple lines in your Dockerfile.
+
+> [!IMPORTANT]
+> This is a **Nuxeo Presales Sandbox plugin**: it is not part of the Nuxeo Platform and it is **not
+> supported**. If you need the feature, **we strongly recommend that a Nuxeo Partner forks the code
+> and takes ownership** (tuning, maintenance, support).
 
 - [How it Works](#how-it-works)
 - [Install Tesseract in the Nuxeo Docker Image](#install-tesseract-in-the-nuxeo-docker-image)
 - [Languages](#languages)
 - [Configuration](#configuration)
 - [Automation Operations](#automation-operations)
+- [Automatic OCR vs Fulltext](#automatic-ocr-vs-fulltext)
 - [Automatic OCR](#automatic-ocr)
 - [Fulltext Indexing of Scans](#fulltext-indexing-of-scans)
 - [Java API](#java-api)
@@ -21,16 +33,22 @@ OCR is exposed as a **service with pluggable providers**. The plugin ships one p
 
 ## How it Works
 
-With the Tesseract provider:
+With the Tesseract (default) provider, and depending on [configuration](#configuration) (which document type(s), which field(s)):
 
 - An **image** (PNG, JPEG, TIFF, BMP) is sent to the `tesseract` command line.
 - A **PDF** is first converted to one image per page with `pdftoppm` (poppler-utils, already in the Nuxeo Docker image). Tesseract then reads all the pages in one run and returns a single text and, on request, a single searchable PDF.
+
+> [!NOTE]
+> This is specific to Tesseract which can't read PDFs directly. If you add a new provider, maybe it can read PDFs directly.
 
 Everything runs locally, inside the Nuxeo container: no document leaves the server. Commands are run through the Nuxeo `CommandLineExecutor` service, with a time limit.
 
 ## Install Tesseract in the Nuxeo Docker Image
 
-Add this to the Dockerfile that builds your Nuxeo image (the installation must be done as root):
+Add this to the Dockerfile that builds your Nuxeo image:
+
+> [!IMPORTANT]
+> The installation must be done as root
 
 ```dockerfile
 # Languages to install, in addition to English (always installed with Tesseract)
@@ -42,7 +60,7 @@ RUN dnf -y install tesseract $(for lang in ${OCR_LANGS}; do echo "tesseract-lang
 USER 900
 ```
 
-Then install the plugin as any other Marketplace package (see [How to Build and Deploy](#how-to-build-and-deploy)).
+Then install the plugin as any other Marketplace package.
 
 To check the installation, call the `OCR.GetInfo` operation: it tells if Tesseract is available and lists the installed languages.
 
@@ -53,7 +71,7 @@ To check the installation, call the `OCR.GetInfo` operation: it tells if Tessera
 
 Tesseract needs one data file (`<code>.traineddata`) per language. Codes have three letters (`eng`, `fra`, `deu`, `ara`, ...) and are combined with `+`: `eng+fra`.
 
-There are two ways to deploy the languages you need. You can use both.
+There are two ways to deploy the languages you need. They do not add up: when you use your own data folder, it replaces the languages of the packages.
 
 ### 1. Language packages, in the Dockerfile
 
@@ -69,14 +87,40 @@ Each code installs the `tesseract-langpack-<code>` package (more than 120 are av
 
 Use this to add a language without rebuilding the image, or to use other models: the more accurate (and slower) ["best" models](https://github.com/tesseract-ocr/tessdata_best), or models you trained.
 
+#### Getting the files
+
+The Tesseract project publishes one `<code>.traineddata` file per language, in three GitHub repositories:
+
+- [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast): the fast models, the same kind as the ones installed by the language packages.
+- [tessdata_best](https://github.com/tesseract-ocr/tessdata_best): more accurate, and noticeably slower.
+- [tessdata](https://github.com/tesseract-ocr/tessdata): the older set, which also holds the legacy engine.
+
+Download the file of each language you need. For example, German from the fast models:
+
+```bash
+curl -L -o deu.traineddata https://github.com/tesseract-ocr/tessdata_fast/raw/main/deu.traineddata
+```
+
+These files work with Tesseract 4 and 5.
+
+#### Setting up the folder
+
 1. Put the `.traineddata` files in a folder available in the container: a mounted volume, or a `COPY` in the Dockerfile.
-2. Set the folder in `nuxeo.conf`:
+2. Set the folder in `nuxeo.conf`, and restart Nuxeo:
 
 ```properties
 nuxeo.labs.ocr.tesseractdata.dir=/opt/nuxeo/tessdata
 ```
 
-When this property is set, Tesseract uses **only** this folder: it must hold all the languages you use, including the default ones.
+> [!IMPORTANT]
+> When this property is set, Tesseract uses **only** this folder: the languages installed by the packages are ignored. The folder must hold all the languages you use, including the default ones. To keep the languages of the packages, copy them from `/usr/share/tesseract/tessdata` to your folder.
+
+#### Adding a language later
+
+With the folder on a mounted volume, adding a language is just adding its file to the folder: no image to rebuild, and no restart. The plugin asks Tesseract for the installed languages at each call, so the new language can be used at the next OCR.
+
+- The new language is used when a caller asks for it. To make it a default language, add it to `nuxeo.labs.ocr.tesseract.languages` (see below), which is a `nuxeo.conf` change.
+- In a cluster, all the Nuxeo nodes need the same files: use a shared volume.
 
 ### Default languages
 
@@ -93,7 +137,7 @@ All the default languages must be installed. Asking for a language that is not i
 
 ## Configuration
 
-All the properties are optional and are set in `nuxeo.conf`.
+All the properties are optional, have default values and are set in `nuxeo.conf`.
 
 | Property | Default | Description |
 | --- | --- | --- |
@@ -105,9 +149,9 @@ All the properties are optional and are set in `nuxeo.conf`.
 | `nuxeo.labs.ocr.tesseract.max.pages` | `0` | Maximum number of PDF pages to OCR, from the first one. 0 means all the pages. |
 | `nuxeo.labs.ocr.tesseract.timeout` | `1800s` | Time limit of one command (`30m` also works). Read at startup. |
 | `nuxeo.labs.ocr.tesseract.threads` | `1` | Threads used by one Tesseract process. Read at startup. |
-| `nuxeo.labs.ocr.automatic.enabled` | `false` | OCR documents automatically when their file is created or replaced. Read at startup. See [Automatic OCR](#automatic-ocr). |
+| `nuxeo.labs.ocr.automatic.enabled` | `false` | OCR documents automatically when their file is created or replaced. Read at startup. See [Automatic OCR](#automatic-ocr), and [which one to use](#automatic-ocr-vs-fulltext). |
 | `nuxeo.labs.ocr.automatic.threads` | `2` | Number of automatic OCRs running at the same time, per Nuxeo node. Read at startup. |
-| `nuxeo.labs.ocr.fulltext.enabled` | `false` | OCR scanned PDFs and images for the fulltext index. See [Fulltext Indexing of Scans](#fulltext-indexing-of-scans). |
+| `nuxeo.labs.ocr.fulltext.enabled` | `false` | OCR scanned PDFs and images for the fulltext index. See [Fulltext Indexing of Scans](#fulltext-indexing-of-scans), and [which one to use](#automatic-ocr-vs-fulltext). |
 | `nuxeo.labs.ocr.pdf.min.chars` | `50` | A PDF whose text is shorter than this is considered a scan and is OCRed. Used by the automatic OCR and by the fulltext option. |
 
 ## Automation Operations
@@ -174,7 +218,62 @@ No input, no parameter. Returns a JSON blob describing the setup: the default pr
 
 OCRs existing documents in the background and stores the result on each of them. Reserved to administrators. See [Automatic OCR](#ocr-existing-documents).
 
+## Automatic OCR vs Fulltext
+
+The plugin has two optional features that OCR a file when it is added to a document or replaced. Both are disabled by default. **They differ in where the text goes**, and they are independent: neither knows about the other.
+
+### The Fulltext Option: Scans Become Findable, Nothing Else
+
+`nuxeo.labs.ocr.fulltext.enabled=true`
+
+Nuxeo extracts the text of every file in the background and keeps it in a hidden system field (`ecm:binarytext`), used only by the search. This is how a Word file or a regular PDF is found by its content. A scan gives no text, so it is not found.
+
+The fulltext option adds the OCR to this extraction. Scans are then found by their content, and that is all:
+
+- No facet and no field are added to the document.
+- **The text is not in a field of the document**: you cannot display it or use it in your logic.
+- It applies to all the file fields of all the document types, PDF and images.
+
+### The Automatic OCR: the Text Is Stored on the Document
+
+`nuxeo.labs.ocr.automatic.enabled=true`
+
+The text is stored in a regular field of the document, `ocr:results/*/text` (facet `OCR`), with the provider, the languages, the date, ...
+
+- **You can read the text** and use it: display it, fill other fields from it, start your own logic on the `ocrDone` event.
+- You choose the mime types, the fields and the document types to handle. By default: PDF only, in `file:content`.
+
+### Side by Side
+
+| | Fulltext option | Automatic OCR |
+| --- | --- | --- |
+| Enabled by | `nuxeo.labs.ocr.fulltext.enabled` | `nuxeo.labs.ocr.automatic.enabled`, or an `automatic` contribution |
+| The text goes to | the hidden `ecm:binarytext` | `ocr:results/*/text`, on the document |
+| The text is in a field you can read | **No** | **Yes** |
+| Handles | all the file fields, all the document types | the configured mime types, fields and document types |
+| Default mime types | PDF and images | PDF |
+| Documents that already exist | the `extractBinaryFulltext` bulk action of Nuxeo | the `OCR.ProcessDocuments` operation |
+| `ocrDone` event | No | Yes |
+| Details | [Fulltext Indexing of Scans](#fulltext-indexing-of-scans) | [Automatic OCR](#automatic-ocr) |
+
+### Which One to Enable
+
+- **You need the text on the document** (to display it, to use it in your logic): enable the **automatic OCR**, and leave the fulltext option off.
+- **You only need scans to be found by the search**, without changing your documents: enable the **fulltext option** alone.
+- **Both**: only when the automatic OCR is limited to some fields or document types and all the other scans must still be found by the search.
+
+> [!WARNING]
+> **When both are enabled, a scan handled by both is OCRed twice**, once by each feature, and its text is indexed twice. Nothing breaks, but the CPU cost of the OCR is doubled.
+
+There is no loop between the two: storing the result of the automatic OCR changes a text field, not a file, so Nuxeo does not extract the text of the file again.
+
+> [!NOTE]
+> With the automatic OCR alone, scans should also be found by the search: `ocr:results/*/text` is a regular text field, and Nuxeo indexes the text fields of a document for the fulltext search (default OpenSearch mapping). This was **not verified** on a running server: check it on yours before relying on it.
+
 ## Automatic OCR
+
+> [!IMPORTANT]
+> This is not the [fulltext option](#fulltext-indexing-of-scans), and you normally enable only one of the two. See [Automatic OCR vs Fulltext](#automatic-ocr-vs-fulltext)
 
 When this feature is enabled, Nuxeo OCRs a document in the background each time a file is added to it or replaced, and stores the text on the document. It is disabled by default.
 
@@ -272,11 +371,15 @@ session.saveDocument(doc);
 
 ### Limits
 
-- The default provider and its default languages are always used: there is no language per document.
-- The whole text is stored on the document, without size limit. `nuxeo.labs.ocr.tesseract.max.pages` is the way to bound it.
-- The mime type is the one stored with the file: a PDF uploaded with a wrong mime type is not handled.
-- `ocr:results/*/text` is a regular string field, so Nuxeo should find the document in a fulltext search without the [fulltext option](#fulltext-indexing-of-scans). This was **not verified** on a running server: check it on yours before relying on it.
+* The default provider and its default languages are always used: there is no language per document.
+* The whole text is stored on the document, without size limit. `nuxeo.labs.ocr.tesseract.max.pages` is the way to bound it.
+* The mime type is the one stored with the file: a PDF uploaded with a wrong mime type is not handled.
+* Finding a document by its OCR text in the search of Nuxeo, with the automatic OCR alone, was **not verified** on a running server. See [Automatic OCR vs Fulltext](#automatic-ocr-vs-fulltext)
+
 ## Fulltext Indexing of Scans
+
+> [!IMPORTANT]
+> This is not the [automatic OCR](#automatic-ocr): this option stores nothing you can read on the document. You normally enable only one of the two. See [Automatic OCR vs Fulltext](#automatic-ocr-vs-fulltext)
 
 By default, Nuxeo cannot index a scanned PDF or an image: they hold no text. Set this in `nuxeo.conf` to make them searchable:
 
@@ -289,14 +392,14 @@ When enabled, the fulltext extraction of Nuxeo:
 - OCRs the **images** (PNG, JPEG, TIFF, BMP).
 - Still extracts the text of a **PDF** as usual, and OCRs it only when it finds almost no text (fewer than `nuxeo.labs.ocr.pdf.min.chars` characters), which is the case of a scan.
 
+The text is only given to the search of Nuxeo: it is not stored in a field of the document, and you cannot read it or use it.
+
 It uses the default provider and its default languages. An OCR failure is logged and never blocks the indexing.
 
 > [!WARNING]
 > OCR is CPU-intensive: a page takes about a second or more. With this option, every image and every scanned PDF created or modified is OCRed by the Nuxeo workers. Check the load on your server before enabling it in production, and consider `nuxeo.labs.ocr.tesseract.max.pages`.
 
 A PDF mixing text pages and scanned pages has enough text to be considered a regular PDF: its scanned pages are not OCRed by this option.
-
-This option only feeds the fulltext index: the text is not stored on the document. To store it, use the [Automatic OCR](#automatic-ocr) instead. Enabling both makes Nuxeo OCR each scan twice.
 
 ## Java API
 
@@ -339,6 +442,16 @@ A provider is a class implementing `nuxeo.labs.ocr.OCRProvider`, registered with
 
 ## How to Build and Deploy
 
+### Deploy from Nuxeo Marketplace
+
+This plugin will be available as a package on the [Nuxeo Marketplace](https://connect.nuxeo.com/nuxeo/site/marketplace), you can just:
+
+```bash
+nuxeoctl mp-install nuxeo-labs-ocr
+```
+
+### Local build
+
 ```bash
 git clone https://github.com/nuxeo-sandbox/nuxeo-labs-ocr
 cd nuxeo-labs-ocr
@@ -365,22 +478,19 @@ nuxeoctl mp-install nuxeo-labs-ocr-package-{VERSION}.zip
 
 **These features are not part of the Nuxeo Production platform.**
 
-These solutions are provided for inspiration and we encourage customers to use them as code samples and learning resources.
+These solutions are provided for inspiration and we encourage customers to use them as code samples and learning
+resources.
 
-This is a moving project (no API maintenance, no deprecation process, etc.) If any of these solutions are found to be useful for the Nuxeo Platform in general, they will be integrated directly into the platform, not maintained here.
-
-This plugin was written with the help of AI coding tools (Claude Code).
+> [!TIP]
+> If you need this feature,  **we strongly recommend a Nuxeo Partner or your dev team forks the code
+> and takes ownership** (tuning, maintenance, support)
 
 ## License
 
-[Apache License, Version 2.0](http://www.apache.org/licenses/LICENSE-2.0.html)
+[Apache License, Version 2.0](http://www.apache.org/licenses/LICENSE-2.0)
 
 ## About Nuxeo
 
-Nuxeo Platform is an open source highly scalable, cloud-native, enterprise content management product with rich multimedia support, written in Java. Data can be stored in both SQL & NoSQL databases.
-
-The development of the Nuxeo Platform is mostly done by Nuxeo employees with an open development model.
-
-The source code, documentation, roadmap, issue tracker, testing, benchmarks are all public.
-
-More information is available at [Hyland/Nuxeo](https://www.hyland.com/en/solutions/products/nuxeo-platform).
+[Nuxeo](https://www.hyland.com/en/products/nuxeo-platform), developed by [Hyland](https://www.hyland.com),
+is a Content Services platform. It provides an easy-to-use, highly customizable and extensible
+architecture for building content-centric applications.
