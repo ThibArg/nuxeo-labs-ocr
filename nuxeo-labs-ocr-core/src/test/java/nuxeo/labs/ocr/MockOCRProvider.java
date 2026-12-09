@@ -20,6 +20,7 @@
 package nuxeo.labs.ocr;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.nuxeo.ecm.core.api.Blob;
 import org.nuxeo.ecm.core.api.Blobs;
@@ -38,6 +39,9 @@ public class MockOCRProvider implements OCRProvider {
 
     // The last options received, for the tests to check what the callers passed
     public static volatile OCROptions lastOptions;
+
+    // Number of OCRs run, for the tests to check that an OCR happened or was skipped
+    public static final AtomicInteger CALLS = new AtomicInteger();
 
     protected String text;
 
@@ -69,6 +73,7 @@ public class MockOCRProvider implements OCRProvider {
     @Override
     public OCRResult ocr(Blob blob, OCROptions options) {
         lastOptions = options;
+        CALLS.incrementAndGet();
         String languages = options.languages() == null ? DEFAULT_LANGUAGES : options.languages();
         Blob pdf = options.searchablePdf() ? Blobs.createBlob(PDF_CONTENT, "application/pdf") : null;
         return new OCRResult(NAME, languages, text + " " + languages, pdf, 1, 0);

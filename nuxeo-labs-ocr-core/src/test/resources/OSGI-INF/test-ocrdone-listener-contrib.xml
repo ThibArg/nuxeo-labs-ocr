@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<component name="nuxeo.labs.ocr.test.ocrdone.listener">
+
+  <require>nuxeo.labs.ocr.automatic</require>
+
+  <extension target="org.nuxeo.ecm.core.event.EventServiceComponent" point="listener">
+    <listener name="ocrDoneTestListener" async="false" postCommit="false"
+      class="nuxeo.labs.ocr.OCRDoneTestListener">
+      <event>ocrDone</event>
+    </listener>
+  </extension>
+
+</component>

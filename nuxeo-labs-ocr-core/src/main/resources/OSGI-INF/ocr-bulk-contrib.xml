@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<component name="nuxeo.labs.ocr.bulk">
+
+  <require>org.nuxeo.ecm.core.bulk</require>
+
+  <!--
+    Bulk action behind the OCR.ProcessDocuments operation. It only schedules one OCR work per document.
+    httpEnabled="false": it cannot be run by a non-administrator through the generic bulk endpoints.
+  -->
+  <extension target="org.nuxeo.ecm.core.bulk" point="actions">
+    <action name="ocrDocuments" defaultScroller="repository" inputStream="bulk/ocrDocuments"
+      bucketSize="25" batchSize="25" httpEnabled="false" />
+  </extension>
+
+  <extension target="org.nuxeo.runtime.stream.service" point="streamProcessor">
+    <streamProcessor name="ocrDocuments" class="nuxeo.labs.ocr.automatic.OCRBulkAction"
+      defaultConcurrency="${nuxeo.bulk.action.ocrDocuments.defaultConcurrency:=1}"
+      defaultPartitions="${nuxeo.bulk.action.ocrDocuments.defaultPartitions:=1}">
+      <policy name="default" maxRetries="1" delay="5s" maxDelay="10s" continueOnFailure="true" />
+    </streamProcessor>
+  </extension>
+
+</component>

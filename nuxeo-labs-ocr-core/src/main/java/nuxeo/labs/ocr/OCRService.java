@@ -23,6 +23,8 @@ import java.util.List;
 
 import org.nuxeo.ecm.core.api.Blob;
 
+import nuxeo.labs.ocr.automatic.OCRAutomaticConfiguration;
+
 /**
  * Entry point for OCR. The actual work is done by an {@link OCRProvider}, contributed to the {@code provider}
  * extension point. Callers that do not name a provider get the default one.
@@ -74,4 +76,9 @@ public interface OCRService {
      * @return {@code true} if the provider is registered, available and accepts this mime type
      */
     boolean canOCR(String providerName, String mimeType);
+
+    /**
+     * @return the configuration of the automatic OCR (the {@code automatic} extension point). Never {@code null}
+     */
+    OCRAutomaticConfiguration getAutomaticConfiguration();
 }

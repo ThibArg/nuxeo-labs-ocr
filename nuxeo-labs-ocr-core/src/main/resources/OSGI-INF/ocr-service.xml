@@ -34,4 +34,32 @@
     <object class="nuxeo.labs.ocr.OCRProviderDescriptor" />
   </extension-point>
 
+  <extension-point name="automatic">
+    <documentation>
+      Configures the automatic OCR: when a blob is created or replaced in a document, it is OCRed in the
+      background with the default provider, and the result is stored in the ocr:results property (facet OCR).
+
+      There is a single configuration: a contribution replaces the previous one as a whole. To override the one
+      of the plugin, require the component nuxeo.labs.ocr.automatic.
+
+      <code>
+        <require>nuxeo.labs.ocr.automatic</require>
+        <extension target="nuxeo.labs.ocr.service" point="automatic">
+          <automatic enabled="true">
+            <mime-type>application/pdf</mime-type>
+            <xpath>file:content</xpath>
+            <xpath>myschema:scan</xpath>
+            <doc-type>File</doc-type>
+          </automatic>
+        </extension>
+      </code>
+
+      enabled: false when omitted.
+      mime-type: the blobs to OCR. application/pdf when there is none.
+      xpath: where the blobs are. file:content when there is none. No wildcard.
+      doc-type: the document types to OCR (exact names). All the types when there is none.
+    </documentation>
+    <object class="nuxeo.labs.ocr.automatic.OCRAutomaticDescriptor" />
+  </extension-point>
+
 </component>

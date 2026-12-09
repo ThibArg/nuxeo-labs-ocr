@@ -1,0 +1,38 @@
+<?xml version="1.0"?>
+<component name="nuxeo.labs.ocr.automatic">
+
+  <require>nuxeo.labs.ocr.service</require>
+  <require>org.nuxeo.ecm.core.event.EventServiceComponent</require>
+
+  <!-- ========== Default configuration ========== -->
+  <!--
+    Off unless nuxeo.labs.ocr.automatic.enabled=true in nuxeo.conf. No mime-type and no xpath: the defaults
+    apply (application/pdf, file:content), for all the document types.
+    To change them, contribute another <automatic> (it replaces this one) from a component that requires
+    nuxeo.labs.ocr.automatic.
+  -->
+  <extension target="nuxeo.labs.ocr.service" point="automatic">
+    <automatic enabled="${nuxeo.labs.ocr.automatic.enabled:=false}" />
+  </extension>
+
+  <!-- ========== Listener ========== -->
+  <!-- Synchronous on purpose, see OCRAutomaticListener. It returns at once when the automatic OCR is off. -->
+  <extension target="org.nuxeo.ecm.core.event.EventServiceComponent" point="listener">
+    <listener name="ocrAutomaticListener" async="false" postCommit="false"
+      class="nuxeo.labs.ocr.automatic.OCRAutomaticListener" priority="200">
+      <event>documentCreated</event>
+      <event>beforeDocumentModification</event>
+    </listener>
+  </extension>
+
+  <!-- ========== Work queue ========== -->
+  <!-- Its number of threads is the number of automatic OCRs a Nuxeo node runs at the same time -->
+  <extension target="org.nuxeo.ecm.core.work.service" point="queues">
+    <queue id="ocr">
+      <name>OCR</name>
+      <maxThreads>${nuxeo.labs.ocr.automatic.threads:=2}</maxThreads>
+      <category>ocr</category>
+    </queue>
+  </extension>
+
+</component>

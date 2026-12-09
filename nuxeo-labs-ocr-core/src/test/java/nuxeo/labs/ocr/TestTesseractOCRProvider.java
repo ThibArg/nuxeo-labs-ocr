@@ -27,6 +27,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
 import java.io.File;
+import java.io.Serializable;
 import java.util.Map;
 
 import jakarta.inject.Inject;
@@ -37,12 +38,15 @@ import org.junit.runner.RunWith;
 import org.nuxeo.common.Environment;
 import org.nuxeo.ecm.core.api.Blob;
 import org.nuxeo.ecm.core.api.Blobs;
+import org.nuxeo.ecm.core.api.CoreSession;
+import org.nuxeo.ecm.core.api.DocumentModel;
 import org.nuxeo.ecm.core.api.NuxeoException;
 import org.nuxeo.ecm.core.test.CoreFeature;
 import org.nuxeo.ecm.platform.commandline.executor.api.CommandLineExecutorService;
 import org.nuxeo.runtime.test.runner.Deploy;
 import org.nuxeo.runtime.test.runner.Features;
 import org.nuxeo.runtime.test.runner.FeaturesRunner;
+import org.nuxeo.runtime.test.runner.TransactionalFeature;
 import org.nuxeo.runtime.test.runner.WithFrameworkProperty;
 
 import nuxeo.labs.ocr.tesseract.TesseractOCRProvider;
@@ -65,6 +69,12 @@ public class TestTesseractOCRProvider {
 
     @Inject
     protected CommandLineExecutorService commandLineService;
+
+    @Inject
+    protected CoreSession session;
+
+    @Inject
+    protected TransactionalFeature txFeature;
 
     protected OCRProvider provider;
 
@@ -170,6 +180,28 @@ public class TestTesseractOCRProvider {
         Blob blob = OCRTestUtils.imageBlob(TEXT_1);
         var e = assertThrows(NuxeoException.class, () -> provider.ocr(blob, OCROptions.text("eng")));
         assertTrue(e.getMessage(), e.getMessage().contains(TesseractOCRProvider.PROP_DATA_DIR));
+    }
+
+    @Test
+    @Deploy("nuxeo.labs.ocr.nuxeo-labs-ocr-core.tests:OSGI-INF/test-automatic-enabled-contrib.xml")
+    @WithFrameworkProperty(name = TesseractOCRProvider.PROP_LANGUAGES, value = "eng")
+    public void testAutomaticOCR() throws Exception {
+        assumeTesseract();
+        // End to end: a scanned PDF is created, the real Tesseract fills the OCR facet in the background
+        DocumentModel doc = session.createDocumentModel("/", "scan", "File");
+        doc.setPropertyValue("file:content", (Serializable) OCRTestUtils.scannedPdfBlob(TEXT_1, TEXT_2));
+        doc = session.createDocument(doc);
+        txFeature.nextTransaction();
+        doc = session.getDocument(doc.getRef());
+
+        assertTrue(doc.hasFacet(OCRConstants.FACET_OCR));
+        assertEquals("file:content", doc.getPropertyValue("ocr:results/0/xpath"));
+        assertEquals(TesseractOCRProvider.NAME, doc.getPropertyValue("ocr:results/0/provider"));
+        assertEquals("eng", doc.getPropertyValue("ocr:results/0/languages"));
+        assertEquals(2L, doc.getPropertyValue("ocr:results/0/pageCount"));
+        String text = (String) doc.getPropertyValue("ocr:results/0/text");
+        assertTrue(text, text.contains(TEXT_1));
+        assertTrue(text, text.contains(TEXT_2));
     }
 
     // ==================== No Tesseract needed below ====================

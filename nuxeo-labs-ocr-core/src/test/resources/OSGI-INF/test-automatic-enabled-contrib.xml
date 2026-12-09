@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<component name="nuxeo.labs.ocr.test.automatic.enabled">
+
+  <require>nuxeo.labs.ocr.automatic</require>
+
+  <extension target="nuxeo.labs.ocr.service" point="automatic">
+    <automatic enabled="true">
+      <mime-type>application/pdf</mime-type>
+      <mime-type>image/png</mime-type>
+      <xpath>file:content</xpath>
+      <xpath>files:files/0/file</xpath>
+    </automatic>
+  </extension>
+
+</component>

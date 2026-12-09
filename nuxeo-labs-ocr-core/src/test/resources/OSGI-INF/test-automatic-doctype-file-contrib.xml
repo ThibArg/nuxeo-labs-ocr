@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<component name="nuxeo.labs.ocr.test.automatic.doctype.file">
+
+  <require>nuxeo.labs.ocr.automatic</require>
+
+  <extension target="nuxeo.labs.ocr.service" point="automatic">
+    <automatic enabled="true">
+      <doc-type>File</doc-type>
+    </automatic>
+  </extension>
+
+</component>

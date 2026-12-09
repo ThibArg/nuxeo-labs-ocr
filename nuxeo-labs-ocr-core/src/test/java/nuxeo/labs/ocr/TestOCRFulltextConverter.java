@@ -122,7 +122,7 @@ public class TestOCRFulltextConverter {
 
     @Test
     @WithFrameworkProperty(name = OCRFulltextConverter.PROP_ENABLED, value = "true")
-    @WithFrameworkProperty(name = OCRFulltextConverter.PROP_PDF_MIN_CHARS, value = "1000")
+    @WithFrameworkProperty(name = OCRPdfTextHelper.PROP_PDF_MIN_CHARS, value = "1000")
     public void testEnabledShortTextPdfIsOCRed() throws Exception {
         assumePdfToText();
         // The text layer is below the threshold: the PDF is treated as a scan

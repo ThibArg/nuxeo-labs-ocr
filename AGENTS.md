@@ -17,14 +17,17 @@ Java package: `nuxeo.labs.ocr`. Core bundle SymbolicName: `nuxeo.labs.ocr.nuxeo-
 
 | Component (`OSGI-INF/`) | Content |
 | --- | --- |
-| `ocr-service.xml` | `OCRService` (`OCRServiceImpl`) and its `provider` extension point (`OCRProviderDescriptor`) |
+| `ocr-core-types-contrib.xml` | Schema `ocr` (`schemas/ocr.xsd`) and facet `OCR` |
+| `ocr-service.xml` | `OCRService` (`OCRServiceImpl`) and its extension points: `provider` (`OCRProviderDescriptor`) and `automatic` (`OCRAutomaticDescriptor`) |
 | `ocr-tesseract-contrib.xml` | Registers `TesseractOCRProvider`, its three `CommandLineExecutor` commands and the `OMP_THREAD_LIMIT` environment |
-| `ocr-operations-contrib.xml` | `OCR.ExtractText`, `OCR.ToSearchablePDF`, `OCR.GetInfo` |
+| `ocr-operations-contrib.xml` | `OCR.ExtractText`, `OCR.ToSearchablePDF`, `OCR.GetInfo`, `OCR.ProcessDocuments` |
 | `ocr-fulltext-contrib.xml` | `ocrFulltext` converter (`OCRFulltextConverter`) |
+| `ocr-automatic-contrib.xml` | Default `automatic` contribution, `OCRAutomaticListener`, work queue `ocr` |
+| `ocr-bulk-contrib.xml` | Bulk action `ocrDocuments` (`OCRBulkAction`) |
 
 ### The service is provider-agnostic — keep it that way
 
-`OCRService`, `OCRProvider`, `OCROptions`, `OCRResult`, the operations and the converter must not know about Tesseract. The whole point of the design is that another OCR engine is added by contributing a new `OCRProvider`, with no change elsewhere.
+`OCRService`, `OCRProvider`, `OCROptions`, `OCRResult`, the operations, the converter and the automatic OCR (package `automatic`) must not know about Tesseract. The whole point of the design is that another OCR engine is added by contributing a new `OCRProvider`, with no change elsewhere.
 
 - Anything engine-specific (dpi, page segmentation mode, ...) travels in `OCROptions.parameters()` / the `parameters` operation parameter, and is interpreted by the provider. Do not add engine-specific fields to `OCROptions` or parameters to the operations.
 - The syntax of `languages` belongs to the provider (`eng+fra` is Tesseract's). The service passes it through untouched.
@@ -52,6 +55,21 @@ Nuxeo's fulltext extraction calls `any2text`, which picks **the last registered 
 - An OCR failure is logged and swallowed: it must never fail the indexing of a document.
 - Do **not** register other converters keyed on real mime type pairs (for example image → `application/pdf`): the last registered wins platform-wide, and every image-to-PDF conversion would then run an OCR. Expose new features as operations instead.
 
+### Automatic OCR
+
+Opt-in (`nuxeo.labs.ocr.automatic.enabled`, or a contribution to `automatic`). Flow: `OCRAutomaticListener` (synchronous) → `OCRWork` on the `ocr` queue → `OCRDocumentProcessor` → `ocr:results` + `ocrDone` event. Names shared between classes are in `OCRConstants`.
+
+- **The listener is synchronous on purpose** (`documentCreated`, `beforeDocumentModification`): the dirty flag of a property is the only way to know a blob was replaced, and it is gone after the commit. Keep it cheap: no conversion, no OCR, no query. When the configuration is disabled it must return at once.
+- The listener **removes the stale result in the same save** when a blob is replaced or removed (and the facet with the last result). Do not move this to the work: a text must never outlive its blob.
+- `OCRDocumentProcessor.process` works in three steps: find candidates in a transaction, **OCR outside any transaction**, store in a new one. Do not merge them: a command line run in a transaction is killed when the transaction is about to time out.
+- Before storing, the digest of the blob is compared with the one that was OCRed; the result is dropped if the blob changed meanwhile. The stored digest is also what makes `force=false` skip a blob already OCRed.
+- The result is stored with a **silent save** (`setSilentSave`: no version, no dublincore, no audit, no notification, and `disableOCRListener` so the plugin does not react to its own save). Any new save made by the plugin must use it.
+- An OCR failure is logged (WARN) and never fails the work.
+- The `automatic` descriptor has a single id: a contribution **replaces** the previous one, lists are not merged. Empty lists mean defaults (PDF, `file:content`, all types). `doc-type` is an exact match. No wildcard XPath.
+- `OCRAutomaticConfiguration` is built once in `OCRServiceImpl.start()`. `enabled` only governs the listener: `OCR.ProcessDocuments` uses the rest of the configuration even when it is off.
+- The bulk action only **schedules one `OCRWork` per document**, so the `ocr` queue is the single concurrency cap. The bulk command is therefore completed when the works are scheduled, not when the OCRs are done.
+- `OCRPdfTextHelper` holds the "this PDF already has text" check (`nuxeo.labs.ocr.pdf.min.chars`), shared by the converter and the processor.
+
 ## Testing
 
 `mvn clean install` at the repo root runs everything. Single test: `mvn -pl nuxeo-labs-ocr-core test -Dtest=TestTesseractOCRProvider#testScannedPdf`.
@@ -61,12 +79,19 @@ Nuxeo's fulltext extraction calls `any2text`, which picks **the last registered 
 | `TestOCRService` | No | Provider registry, default provider, disabling a provider |
 | `TestOCROperations` | No | The three operations, against `MockOCRProvider` |
 | `TestOCRFulltextConverter` | No (needs `pdftotext` for the PDF cases) | Enabled/disabled paths, through `any2text` |
-| `TestTesseractOCRProvider` | Yes | The real pipeline: image, PDF, searchable PDF, languages, limits |
+| `TestTesseractOCRProvider` | Yes | The real pipeline: image, PDF, searchable PDF, languages, limits; one end-to-end automatic OCR |
+| `TestOCRAutomatic` | No (needs `pdftotext` for the text PDF case) | Listener, work and processor, against `MockOCRProvider`: what is OCRed, what is not, silent save, replaced and removed blobs, `ocrDone` |
+| `TestOCRAutomaticConfiguration` | No | Disabled by default, contribution replacing the default one, document type filter |
+| `TestOCRAutomaticProperty` | No | Enabling from the nuxeo.conf property alone |
+| `TestOCRBulkAction` | No | `OCR.ProcessDocuments`: processing, `force`, administrators only |
 
 - Tests needing an external command use `Assume`: they are **skipped, not failed**, when the command is missing. When you touch the Tesseract provider, check the build output shows `Skipped: 0` — otherwise you have tested nothing.
 - Test files (image of a text, scanned PDF, text PDF) are generated at run time by `OCRTestUtils`. Do not commit binary test files.
-- `MockOCRProvider` returns a fixed text and records the last `OCROptions` it received; it is deployed only via `@Deploy` of `test-mock-provider-contrib.xml`.
+- `MockOCRProvider` returns a fixed text, records the last `OCROptions` it received and counts its calls (`CALLS`); it is deployed only via `@Deploy` of `test-mock-provider-contrib.xml`.
+- Automatic OCR tests wait for the works with `TransactionalFeature.nextTransaction()`, never with a sleep. A test asserting that no OCR happened checks `MockOCRProvider.CALLS`, after a positive control.
+- The `automatic` test contributions (`test-automatic-*.xml`) are deployed per class or per method with `@Deploy`; they are not in the test bundle manifest. A property expanded in XML at startup (`nuxeo.labs.ocr.automatic.enabled`) needs a **class-level** `@WithFrameworkProperty`.
 - Properties are set per test with `@WithFrameworkProperty`.
+- Fulltext search on `ocr:results/*/text` is **not tested**: the test repository (H2) has fulltext search disabled. Never verified on a running server either; the README says so.
 - What is not automated: the provider running inside a real Nuxeo container. After a change to the commands, build a Nuxeo image with the Dockerfile snippet of the README and run the same commands in it (Tesseract 4.1.1 there, not the 5.x of the dev machine).
 
 ## Build & release

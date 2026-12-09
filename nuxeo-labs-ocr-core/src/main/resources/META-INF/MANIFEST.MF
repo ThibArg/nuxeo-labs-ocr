@@ -6,7 +6,10 @@ Bundle-Version: 2025.1.0
 Bundle-Name: nuxeo-labs-ocr-core
 Bundle-ManifestVersion: 2
 Bundle-SymbolicName: nuxeo.labs.ocr.nuxeo-labs-ocr-core;singleton=true
-Nuxeo-Component: OSGI-INF/ocr-service.xml,
+Nuxeo-Component: OSGI-INF/ocr-core-types-contrib.xml,
+ OSGI-INF/ocr-service.xml,
  OSGI-INF/ocr-tesseract-contrib.xml,
  OSGI-INF/ocr-operations-contrib.xml,
- OSGI-INF/ocr-fulltext-contrib.xml
+ OSGI-INF/ocr-fulltext-contrib.xml,
+ OSGI-INF/ocr-automatic-contrib.xml,
+ OSGI-INF/ocr-bulk-contrib.xml

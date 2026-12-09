@@ -19,7 +19,6 @@
  */
 package nuxeo.labs.ocr.convert;
 
-import java.io.IOException;
 import java.io.Serializable;
 import java.util.Map;
 
@@ -32,12 +31,12 @@ import org.nuxeo.ecm.core.api.NuxeoException;
 import org.nuxeo.ecm.core.api.blobholder.BlobHolder;
 import org.nuxeo.ecm.core.api.blobholder.SimpleBlobHolder;
 import org.nuxeo.ecm.core.convert.api.ConversionException;
-import org.nuxeo.ecm.core.convert.api.ConversionService;
 import org.nuxeo.ecm.core.convert.extension.Converter;
 import org.nuxeo.ecm.core.convert.extension.ConverterDescriptor;
 import org.nuxeo.runtime.api.Framework;
 
 import nuxeo.labs.ocr.OCROptions;
+import nuxeo.labs.ocr.OCRPdfTextHelper;
 import nuxeo.labs.ocr.OCRService;
 
 /**
@@ -49,8 +48,8 @@ import nuxeo.labs.ocr.OCRService;
  * It does nothing new unless {@value #PROP_ENABLED} is {@code true}: a PDF is delegated to {@code pdf2text} and an
  * image gives an empty text, exactly as without the plugin. When enabled:
  * <ul>
- * <li>a PDF still goes to {@code pdf2text} first, and is OCRed only when that text is shorter than
- * {@value #PROP_PDF_MIN_CHARS} characters (a scanned PDF has no text layer);</li>
+ * <li>a PDF still goes to {@code pdf2text} first, and is OCRed only when it has no text layer (see
+ * {@link OCRPdfTextHelper});</li>
  * <li>an image is OCRed.</li>
  * </ul>
  * An OCR failure is logged and never breaks the indexing.
@@ -63,14 +62,6 @@ public class OCRFulltextConverter implements Converter {
 
     public static final String PROP_ENABLED = "nuxeo.labs.ocr.fulltext.enabled";
 
-    public static final String PROP_PDF_MIN_CHARS = "nuxeo.labs.ocr.fulltext.pdf.min.chars";
-
-    public static final int DEFAULT_PDF_MIN_CHARS = 50;
-
-    protected static final String PDF2TEXT_CONVERTER = "pdf2text";
-
-    protected static final String MIME_PDF = "application/pdf";
-
     @Override
     public void init(ConverterDescriptor descriptor) {
         // Nothing to initialize
@@ -82,14 +73,13 @@ public class OCRFulltextConverter implements Converter {
         Blob blob = blobHolder.getBlob();
         boolean enabled = Framework.isBooleanPropertyTrue(PROP_ENABLED);
         String text = "";
-        if (MIME_PDF.equals(blob.getMimeType())) {
-            BlobHolder extracted = Framework.getService(ConversionService.class)
-                                            .convert(PDF2TEXT_CONVERTER, blobHolder, parameters);
+        if (OCRPdfTextHelper.MIME_PDF.equals(blob.getMimeType())) {
+            BlobHolder extracted = OCRPdfTextHelper.extract(blobHolder, parameters);
             if (!enabled) {
                 return extracted;
             }
-            text = getText(extracted);
-            if (text.strip().length() >= minChars()) {
+            text = OCRPdfTextHelper.getText(extracted);
+            if (OCRPdfTextHelper.isTextLayer(text)) {
                 return extracted;
             }
         } else if (!enabled) {
@@ -105,27 +95,5 @@ public class OCRFulltextConverter implements Converter {
             log.warn("OCR failed for the fulltext of blob: {}", blob.getFilename(), e);
         }
         return new SimpleBlobHolder(Blobs.createBlob(text));
-    }
-
-    protected String getText(BlobHolder holder) {
-        try {
-            Blob blob = holder == null ? null : holder.getBlob();
-            return blob == null ? "" : StringUtils.defaultString(blob.getString());
-        } catch (IOException e) {
-            throw new ConversionException("Cannot read the extracted text", e);
-        }
-    }
-
-    protected int minChars() {
-        String raw = Framework.getProperty(PROP_PDF_MIN_CHARS);
-        if (StringUtils.isBlank(raw)) {
-            return DEFAULT_PDF_MIN_CHARS;
-        }
-        try {
-            return Integer.parseInt(raw.strip());
-        } catch (NumberFormatException e) {
-            log.warn("Invalid value for {}: {}, using {}", PROP_PDF_MIN_CHARS, raw, DEFAULT_PDF_MIN_CHARS);
-            return DEFAULT_PDF_MIN_CHARS;
-        }
     }
 }

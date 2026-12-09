@@ -5,6 +5,7 @@
     <operation class="nuxeo.labs.ocr.automation.OCRExtractTextOp" />
     <operation class="nuxeo.labs.ocr.automation.OCRToSearchablePdfOp" />
     <operation class="nuxeo.labs.ocr.automation.OCRGetInfoOp" />
+    <operation class="nuxeo.labs.ocr.automation.OCRProcessDocumentsOp" />
   </extension>
 
 </component>

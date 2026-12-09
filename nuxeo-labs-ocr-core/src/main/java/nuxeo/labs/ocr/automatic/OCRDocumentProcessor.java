@@ -1,0 +1,308 @@
+/*
+ * (C) Copyright 2026 Nuxeo (http://nuxeo.com/) and others.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * Contributors:
+ *     Thibaud Arguillere
+ *     (Code initially generated with the help of Claude Code)
+ */
+package nuxeo.labs.ocr.automatic;
+
+import static nuxeo.labs.ocr.OCRConstants.DISABLE_OCR_LISTENER;
+import static nuxeo.labs.ocr.OCRConstants.EVENT_OCR_DONE;
+import static nuxeo.labs.ocr.OCRConstants.EVENT_PROP_XPATHS;
+import static nuxeo.labs.ocr.OCRConstants.FACET_OCR;
+import static nuxeo.labs.ocr.OCRConstants.PROP_RESULTS;
+import static nuxeo.labs.ocr.OCRConstants.RESULT_DATE;
+import static nuxeo.labs.ocr.OCRConstants.RESULT_DIGEST;
+import static nuxeo.labs.ocr.OCRConstants.RESULT_DURATION_MS;
+import static nuxeo.labs.ocr.OCRConstants.RESULT_LANGUAGES;
+import static nuxeo.labs.ocr.OCRConstants.RESULT_PAGE_COUNT;
+import static nuxeo.labs.ocr.OCRConstants.RESULT_PROVIDER;
+import static nuxeo.labs.ocr.OCRConstants.RESULT_TEXT;
+import static nuxeo.labs.ocr.OCRConstants.RESULT_XPATH;
+
+import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.nuxeo.ecm.core.api.Blob;
+import org.nuxeo.ecm.core.api.CoreInstance;
+import org.nuxeo.ecm.core.api.CoreSession;
+import org.nuxeo.ecm.core.api.DocumentModel;
+import org.nuxeo.ecm.core.api.IdRef;
+import org.nuxeo.ecm.core.api.NuxeoException;
+import org.nuxeo.ecm.core.api.PropertyException;
+import org.nuxeo.ecm.core.api.VersioningOption;
+import org.nuxeo.ecm.core.api.blobholder.SimpleBlobHolder;
+import org.nuxeo.ecm.core.api.versioning.VersioningService;
+import org.nuxeo.ecm.core.convert.api.ConversionException;
+import org.nuxeo.ecm.core.event.EventService;
+import org.nuxeo.ecm.core.event.impl.DocumentEventContext;
+import org.nuxeo.ecm.platform.dublincore.listener.DublinCoreListener;
+import org.nuxeo.runtime.api.Framework;
+import org.nuxeo.runtime.transaction.TransactionHelper;
+
+import nuxeo.labs.ocr.OCROptions;
+import nuxeo.labs.ocr.OCRPdfTextHelper;
+import nuxeo.labs.ocr.OCRResult;
+import nuxeo.labs.ocr.OCRService;
+
+/**
+ * OCRs the blobs of a document and stores the results in its {@code ocr:results} property.
+ * <p>
+ * The work is done in three steps, because an OCR can be long and must not hold a transaction (a command line is
+ * also killed when the transaction it runs in is about to time out):
+ * <ol>
+ * <li>in a transaction: find the blobs that need an OCR;</li>
+ * <li>outside any transaction: run the OCR;</li>
+ * <li>in a new transaction: store the results, unless the blob changed in the meantime, and fire the
+ * {@code ocrDone} event.</li>
+ * </ol>
+ *
+ * @since 2025.1
+ */
+public final class OCRDocumentProcessor {
+
+    private static final Logger log = LogManager.getLogger(OCRDocumentProcessor.class);
+
+    // Same value as NotificationConstants.DISABLE_NOTIFICATION_SERVICE (nuxeo-platform-notification)
+    protected static final String DISABLE_NOTIFICATION_SERVICE = "disableNotificationService";
+
+    protected record Candidate(String xpath, Blob blob, String digest) {
+    }
+
+    protected record Done(Candidate candidate, OCRResult result) {
+    }
+
+    private OCRDocumentProcessor() {
+        // Utility class
+    }
+
+    /**
+     * OCRs the blobs of the document, with the default provider and its default languages.
+     *
+     * @param xpaths the properties to look at, {@code null} or empty for all the configured ones
+     * @param force when {@code false}, a blob whose result is already stored (same digest) is skipped
+     * @return the XPaths whose result was stored
+     */
+    public static List<String> process(String repositoryName, String docId, List<String> xpaths, boolean force) {
+        var config = Framework.getService(OCRService.class).getAutomaticConfiguration();
+        List<String> paths = xpaths == null || xpaths.isEmpty() ? config.xpaths() : xpaths;
+
+        // Step 1
+        List<Candidate> candidates = TransactionHelper.runInTransaction(() -> CoreInstance.doPrivileged(
+                repositoryName, (CoreSession session) -> findCandidates(session, docId, paths, config, force)));
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+
+        // Step 2
+        boolean inTransaction = TransactionHelper.isTransactionActive();
+        if (inTransaction) {
+            TransactionHelper.commitOrRollbackTransaction();
+        }
+        List<Done> done = new ArrayList<>();
+        try {
+            var ocrService = Framework.getService(OCRService.class);
+            for (var candidate : candidates) {
+                try {
+                    done.add(new Done(candidate, ocrService.ocr(candidate.blob(), OCROptions.DEFAULT)));
+                } catch (NuxeoException e) {
+                    log.warn("OCR failed for document {}, {}", docId, candidate.xpath(), e);
+                }
+            }
+        } finally {
+            if (inTransaction) {
+                TransactionHelper.startTransaction();
+            }
+        }
+        if (done.isEmpty()) {
+            return List.of();
+        }
+
+        // Step 3
+        return TransactionHelper.runInTransaction(() -> CoreInstance.doPrivileged(repositoryName,
+                (CoreSession session) -> store(session, docId, done)));
+    }
+
+    protected static List<Candidate> findCandidates(CoreSession session, String docId, List<String> xpaths,
+            OCRAutomaticConfiguration config, boolean force) {
+        DocumentModel doc = getDocument(session, docId);
+        if (doc == null || !config.acceptsDocType(doc.getType())) {
+            return List.of();
+        }
+        List<Candidate> candidates = new ArrayList<>();
+        for (String xpath : xpaths) {
+            Blob blob = getBlob(doc, xpath);
+            if (blob == null || !config.acceptsMimeType(blob.getMimeType())) {
+                continue;
+            }
+            String digest = blob.getDigest();
+            if (!force && digest != null && digest.equals(getStoredDigest(doc, xpath))) {
+                log.debug("Document {}, {}: already OCRed", docId, xpath);
+                continue;
+            }
+            if (OCRPdfTextHelper.MIME_PDF.equals(blob.getMimeType()) && hasTextLayer(blob)) {
+                log.debug("Document {}, {}: the PDF has a text layer, no OCR", docId, xpath);
+                continue;
+            }
+            candidates.add(new Candidate(xpath, blob, digest));
+        }
+        return candidates;
+    }
+
+    protected static boolean hasTextLayer(Blob pdf) {
+        try {
+            var extracted = OCRPdfTextHelper.extract(new SimpleBlobHolder(pdf), null);
+            return OCRPdfTextHelper.isTextLayer(OCRPdfTextHelper.getText(extracted));
+        } catch (ConversionException e) {
+            // Cannot tell (pdftotext missing, damaged PDF, ...): let the OCR decide
+            log.debug("Cannot extract the text of the PDF {}", pdf.getFilename(), e);
+            return false;
+        }
+    }
+
+    protected static List<String> store(CoreSession session, String docId, List<Done> done) {
+        DocumentModel doc = getDocument(session, docId);
+        if (doc == null) {
+            return List.of();
+        }
+        var stored = new ArrayList<String>();
+        List<Map<String, Serializable>> results = getResults(doc);
+        for (var item : done) {
+            String xpath = item.candidate().xpath();
+            Blob current = getBlob(doc, xpath);
+            if (current == null || !Objects.equals(current.getDigest(), item.candidate().digest())) {
+                log.debug("Document {}, {}: the blob changed during the OCR, result dropped", docId, xpath);
+                continue;
+            }
+            results.removeIf(result -> xpath.equals(result.get(RESULT_XPATH)));
+            results.add(toMap(item));
+            stored.add(xpath);
+        }
+        if (stored.isEmpty()) {
+            return stored;
+        }
+        if (!doc.hasFacet(FACET_OCR)) {
+            doc.addFacet(FACET_OCR);
+        }
+        doc.setPropertyValue(PROP_RESULTS, (Serializable) results);
+        setSilentSave(doc);
+        doc = session.saveDocument(doc);
+
+        var ctx = new DocumentEventContext(session, session.getPrincipal(), doc);
+        ctx.setProperty(EVENT_PROP_XPATHS, stored);
+        Framework.getService(EventService.class).fireEvent(ctx.newEvent(EVENT_OCR_DONE));
+        return stored;
+    }
+
+    protected static Map<String, Serializable> toMap(Done done) {
+        OCRResult result = done.result();
+        var map = new HashMap<String, Serializable>();
+        map.put(RESULT_XPATH, done.candidate().xpath());
+        map.put(RESULT_PROVIDER, result.provider());
+        map.put(RESULT_LANGUAGES, result.languages());
+        map.put(RESULT_PAGE_COUNT, (long) result.pageCount());
+        map.put(RESULT_DURATION_MS, result.durationMs());
+        map.put(RESULT_DATE, Calendar.getInstance());
+        map.put(RESULT_DIGEST, done.candidate().digest());
+        map.put(RESULT_TEXT, result.text());
+        return map;
+    }
+
+    /**
+     * The OCR result is not a change made by a user: no new version, no change of the modification date and of the
+     * last contributor, no audit entry, no notification. And no automatic OCR of this very save.
+     */
+    protected static void setSilentSave(DocumentModel doc) {
+        doc.putContextData(VersioningService.VERSIONING_OPTION, VersioningOption.NONE);
+        doc.putContextData(VersioningService.DISABLE_AUTOMATIC_VERSIONING, Boolean.TRUE);
+        doc.putContextData(VersioningService.DISABLE_AUTO_CHECKOUT, Boolean.TRUE);
+        doc.putContextData(DublinCoreListener.DISABLE_DUBLINCORE_LISTENER, Boolean.TRUE);
+        doc.putContextData(DISABLE_NOTIFICATION_SERVICE, Boolean.TRUE);
+        doc.putContextData(CoreSession.DISABLE_AUDIT_LOGGER, Boolean.TRUE);
+        doc.putContextData(DISABLE_OCR_LISTENER, Boolean.TRUE);
+    }
+
+    /**
+     * @return the live document, or {@code null} if it is gone or is a proxy or a version
+     */
+    protected static DocumentModel getDocument(CoreSession session, String docId) {
+        var ref = new IdRef(docId);
+        if (!session.exists(ref)) {
+            return null;
+        }
+        DocumentModel doc = session.getDocument(ref);
+        return doc.isProxy() || doc.isVersion() ? null : doc;
+    }
+
+    /**
+     * @return the blob at the XPath, or {@code null} if the document has no such property or no blob there
+     */
+    public static Blob getBlob(DocumentModel doc, String xpath) {
+        try {
+            return doc.getPropertyValue(xpath) instanceof Blob blob ? blob : null;
+        } catch (PropertyException e) {
+            return null;
+        }
+    }
+
+    /**
+     * @return a modifiable copy of the OCR results of the document, empty if it has none
+     */
+    @SuppressWarnings("unchecked")
+    public static List<Map<String, Serializable>> getResults(DocumentModel doc) {
+        var results = new ArrayList<Map<String, Serializable>>();
+        if (doc.hasFacet(FACET_OCR) && doc.getPropertyValue(PROP_RESULTS) instanceof List<?> list) {
+            for (Object item : list) {
+                results.add(new HashMap<>((Map<String, Serializable>) item));
+            }
+        }
+        return results;
+    }
+
+    protected static String getStoredDigest(DocumentModel doc, String xpath) {
+        return getResults(doc).stream()
+                              .filter(result -> xpath.equals(result.get(RESULT_XPATH)))
+                              .map(result -> (String) result.get(RESULT_DIGEST))
+                              .findFirst()
+                              .orElse(null);
+    }
+
+    /**
+     * Removes the OCR result of the XPath from the document, in memory: the caller saves the document. The facet is
+     * removed with its last result.
+     *
+     * @return {@code true} if there was a result to remove
+     */
+    public static boolean removeResult(DocumentModel doc, String xpath) {
+        List<Map<String, Serializable>> results = getResults(doc);
+        if (!results.removeIf(result -> xpath.equals(result.get(RESULT_XPATH)))) {
+            return false;
+        }
+        if (results.isEmpty()) {
+            doc.removeFacet(FACET_OCR);
+        } else {
+            doc.setPropertyValue(PROP_RESULTS, (Serializable) results);
+        }
+        return true;
+    }
+}

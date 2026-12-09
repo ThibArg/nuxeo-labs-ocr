@@ -31,6 +31,10 @@ import org.nuxeo.ecm.core.api.NuxeoException;
 import org.nuxeo.runtime.api.Framework;
 import org.nuxeo.runtime.model.ComponentContext;
 import org.nuxeo.runtime.model.DefaultComponent;
+import org.nuxeo.runtime.model.Descriptor;
+
+import nuxeo.labs.ocr.automatic.OCRAutomaticConfiguration;
+import nuxeo.labs.ocr.automatic.OCRAutomaticDescriptor;
 
 /**
  * Default {@link OCRService} implementation: a registry of {@link OCRProvider}s, built from the {@code provider}
@@ -44,10 +48,14 @@ public class OCRServiceImpl extends DefaultComponent implements OCRService {
 
     public static final String XP_PROVIDER = "provider";
 
+    public static final String XP_AUTOMATIC = "automatic";
+
     protected static final int SC_BAD_REQUEST = 400;
 
     // Replaced wholesale by start()/stop(), never mutated in place
     protected volatile Map<String, OCRProvider> providers = Map.of();
+
+    protected volatile OCRAutomaticConfiguration automaticConfiguration = OCRAutomaticConfiguration.DISABLED;
 
     @Override
     public void start(ComponentContext context) {
@@ -62,11 +70,16 @@ public class OCRServiceImpl extends DefaultComponent implements OCRService {
         }
         providers = Map.copyOf(map);
         log.info("OCR providers: {}, default: {}", providers::keySet, this::getDefaultProviderName);
+
+        OCRAutomaticDescriptor automatic = getDescriptor(XP_AUTOMATIC, Descriptor.UNIQUE_DESCRIPTOR_ID);
+        automaticConfiguration = OCRAutomaticConfiguration.of(automatic);
+        log.info("Automatic OCR: {}", automaticConfiguration);
     }
 
     @Override
     public void stop(ComponentContext context) throws InterruptedException {
         providers = Map.of();
+        automaticConfiguration = OCRAutomaticConfiguration.DISABLED;
         super.stop(context);
     }
 
@@ -131,5 +144,10 @@ public class OCRServiceImpl extends DefaultComponent implements OCRService {
         var provider = providers.get(name);
         return provider != null && mimeType != null && provider.getSupportedMimeTypes().contains(mimeType)
                 && provider.isAvailable();
+    }
+
+    @Override
+    public OCRAutomaticConfiguration getAutomaticConfiguration() {
+        return automaticConfiguration;
     }
 }
