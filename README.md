@@ -7,16 +7,16 @@
 
 A Nuxeo LTS 2025 plugin that adds OCR to Nuxeo: extract the text of scanned PDFs and images and build searchable PDFs, on demand or automatically:
 
-* **On demand**: Use the misc [operations](#automation-operations) to perform the OCR whenever your business logic requires it
+* **On demand**: use the [operations](#automation-operations) to run the OCR whenever your business logic requires it.
 * **Automatic extraction** is done using one of two optional features, both disabled by default:
-  * **Automatic OCR**: OCR a document when its file changes and store the text on the document, in a dedicated Facet/schema.
+  * **Automatic OCR**: OCR a document when its file changes and store the text on the document, in a dedicated facet/schema.
   * **Fulltext option**: make scans findable by the search of Nuxeo, without storing anything on the document.
-  * They are two different things: see [Automatic OCR vs Fulltext](#automatic-ocr-vs-fulltext)
+  * They are two different things: see [Automatic OCR vs Fulltext](#automatic-ocr-vs-fulltext).
 
 OCR is exposed as a **service with pluggable providers**. The plugin ships one provider, [Tesseract](https://github.com/tesseract-ocr/tesseract), which is the default. Other OCR engines can be added later, by this plugin or by yours, without changing the operations or the code calling the service.
 
 > [!IMPORTANT]
-> Installing the Marketplace package is not enough: **Tesseract must be installed in your Nuxeo Docker image**. A Marketplace package is installed by the `nuxeo` user and cannot install system packages. See [Install Tesseract](#install-tesseract-in-the-nuxeo-docker-image): it is a couple lines in your Dockerfile.
+> Installing the Marketplace package is not enough: **Tesseract must be installed in your Nuxeo Docker image**. A Marketplace package is installed by the `nuxeo` user and cannot install system packages. See [Install Tesseract](#1-install-tesseract-in-the-nuxeo-docker-image): it is a couple of lines in your Dockerfile.
 
 > [!IMPORTANT]
 > This is a **Nuxeo Presales Sandbox plugin**: it is not part of the Nuxeo Platform and it is **not
@@ -24,7 +24,7 @@ OCR is exposed as a **service with pluggable providers**. The plugin ships one p
 > and takes ownership** (tuning, maintenance, support).
 
 * [How it Works](#how-it-works)
-* [Tesseract - Default Provider](#Tesseract-default-provider)
+* [Tesseract - Default Provider](#tesseract---default-provider)
   * [Install Tesseract in the Nuxeo Docker Image](#1-install-tesseract-in-the-nuxeo-docker-image)
   * [Languages](#2-languages)
 * [Configuration](#configuration)
@@ -39,13 +39,13 @@ OCR is exposed as a **service with pluggable providers**. The plugin ships one p
 
 ## How it Works
 
-**With the Tesseract (default) provider**, and depending on [configuration](#configuration) (which document type(s), which field(s)):
+**With the Tesseract (default) provider**, and depending on the [configuration](#configuration-1) (which document type(s), which field(s)):
 
 - An **image** (PNG, JPEG, TIFF, BMP) is sent to the `tesseract` command line.
 - A **PDF** is first converted to one image per page with `pdftoppm` (poppler-utils, already in the Nuxeo Docker image). Tesseract then reads all the pages in one run and returns a single text and, on request, a single searchable PDF.
 
 > [!NOTE]
-> This is specific to Tesseract which can't read PDFs directly. If you add a new provider, maybe it can read PDFs directly.
+> This is specific to Tesseract, which cannot read PDFs directly. Another provider may be able to read them as is.
 
 Everything runs locally, inside the Nuxeo container: no document leaves the server. Commands are run through the Nuxeo `CommandLineExecutor` service, with a time limit.
 
@@ -53,10 +53,10 @@ Everything runs locally, inside the Nuxeo container: no document leaves the serv
 
 ### 1. Install Tesseract in the Nuxeo Docker Image
 
-Add this to the Dockerfile that builds your Nuxeo image:
-
 > [!IMPORTANT]
-> The installation must be done as root
+> The installation must be done as root.
+
+Add this to the Dockerfile that builds your Nuxeo image:
 
 ```dockerfile
 # Languages to install, in addition to English (always installed with Tesseract)
@@ -281,7 +281,7 @@ There is no loop between the two: storing the result of the automatic OCR change
 ## Automatic OCR
 
 > [!IMPORTANT]
-> This is not the [fulltext option](#fulltext-indexing-of-scans), and you normally enable only one of the two. See [Automatic OCR vs Fulltext](#automatic-ocr-vs-fulltext)
+> This is not the [fulltext option](#fulltext-indexing-of-scans), and you normally enable only one of the two. See [Automatic OCR vs Fulltext](#automatic-ocr-vs-fulltext).
 
 When this feature is enabled, Nuxeo OCRs a document in the background each time a file is added to it or replaced, and stores the text on the document. It is disabled by default.
 
@@ -385,12 +385,12 @@ session.saveDocument(doc);
 * The default provider and its default languages are always used: there is no language per document.
 * The whole text is stored on the document, without size limit. `nuxeo.labs.ocr.tesseract.max.pages` is the way to bound it.
 * The mime type is the one stored with the file: a PDF uploaded with a wrong mime type is not handled.
-* Finding a document by its OCR text in the search of Nuxeo, with the automatic OCR alone, was **not verified** on a running server. See [Automatic OCR vs Fulltext](#automatic-ocr-vs-fulltext)
+* Finding a document by its OCR text in the search of Nuxeo, with the automatic OCR alone, was **not verified** on a running server. See [Automatic OCR vs Fulltext](#automatic-ocr-vs-fulltext).
 
 ## Fulltext Indexing of Scans
 
 > [!IMPORTANT]
-> This is not the [automatic OCR](#automatic-ocr): this option stores nothing you can read on the document. You normally enable only one of the two. See [Automatic OCR vs Fulltext](#automatic-ocr-vs-fulltext)
+> This is not the [automatic OCR](#automatic-ocr): this option stores nothing you can read on the document. You normally enable only one of the two. See [Automatic OCR vs Fulltext](#automatic-ocr-vs-fulltext).
 
 By default, Nuxeo cannot index a scanned PDF or an image: they hold no text. Set this in `nuxeo.conf` to make them searchable:
 
@@ -455,7 +455,7 @@ A provider is a class implementing `nuxeo.labs.ocr.OCRProvider`, registered with
 
 ### Deploy from Nuxeo Marketplace
 
-This plugin will be available as a package on the [Nuxeo Marketplace](https://connect.nuxeo.com/nuxeo/site/marketplace), you can just:
+Once the plugin is available as a package on the [Nuxeo Marketplace](https://connect.nuxeo.com/nuxeo/site/marketplace), install it with:
 
 ```bash
 nuxeoctl mp-install nuxeo-labs-ocr
@@ -471,7 +471,7 @@ mvn clean install
 
 To skip unit testing, add `-DskipTests`.
 
-The tests that run the real Tesseract are skipped when `tesseract`, `pdftoppm` or the English language are not installed on the machine. The others use a mock provider and always run.
+The tests that run the real Tesseract are skipped when `tesseract`, `pdftoppm` or the English language is not installed on the machine. The others use a mock provider and always run.
 
 The Marketplace package is generated at:
 
@@ -493,8 +493,8 @@ These solutions are provided for inspiration and we encourage customers to use t
 resources.
 
 > [!TIP]
-> If you need this feature,  **we strongly recommend a Nuxeo Partner or your dev team forks the code
-> and takes ownership** (tuning, maintenance, support)
+> If you need this feature, **we strongly recommend that a Nuxeo Partner or your dev team forks the code
+> and takes ownership** (tuning, maintenance, support).
 
 ## License
 
