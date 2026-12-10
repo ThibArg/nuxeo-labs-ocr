@@ -341,7 +341,9 @@ Your contribution **replaces** the default one as a whole (lists are not merged)
 
 Once the results are stored, the plugin fires the `ocrDone` event on the document. The `ocrXPaths` property of the event context holds the list of the fields that were just OCRed. Use it to chain your own logic (fill a field from the text, start a workflow, ...) in an event handler.
 
-The event is not fired when nothing was stored (PDF with text, OCR failure, ...).
+The event is fired each time results are stored, whatever started the OCR: the automatic OCR, or `OCR.ProcessDocuments` even when the automatic OCR is disabled. `OCR.ExtractText` and `OCR.ToSearchablePDF` store nothing on the document and do not fire it.
+
+The event is not fired when nothing was stored (PDF with text, OCR failure, file already OCRed when `force` is `false`, ...).
 
 ### OCR Existing Documents
 
@@ -358,7 +360,7 @@ curl -u Administrator:{PASSWORD} -H "Content-Type: application/json" \
   -d '{"params": {"query": "SELECT * FROM File WHERE ecm:isVersion = 0 AND ecm:isTrashed = 0"}}'
 ```
 
-It returns `{"commandId": "..."}`, the id of a Bulk Action Framework command. This command only schedules the OCRs, on the same `ocr` work queue: when it is completed, the documents are queued, not yet OCRed. Use the `ocrDone` event to know when a document is done.
+It returns `{"commandId": "..."}`, the id of a Bulk Action Framework command. This command only schedules the OCRs, on the same `ocr` work queue: when it is completed, the documents are queued, not yet OCRed. Use the `ocrDone` event to know when a document is done. A document that is skipped fires no event.
 
 ### Skipping the Automatic OCR for One Save
 
