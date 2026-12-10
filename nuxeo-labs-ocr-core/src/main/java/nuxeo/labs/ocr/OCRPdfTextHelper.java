@@ -49,8 +49,6 @@ public final class OCRPdfTextHelper {
 
     public static final int DEFAULT_PDF_MIN_CHARS = 50;
 
-    public static final String MIME_PDF = "application/pdf";
-
     protected static final String PDF2TEXT_CONVERTER = "pdf2text";
 
     private OCRPdfTextHelper() {

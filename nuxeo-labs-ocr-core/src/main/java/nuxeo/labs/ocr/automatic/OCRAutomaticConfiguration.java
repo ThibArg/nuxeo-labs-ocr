@@ -22,6 +22,7 @@ package nuxeo.labs.ocr.automatic;
 import java.util.List;
 
 import org.apache.commons.lang3.StringUtils;
+import org.nuxeo.ecm.platform.mimetype.interfaces.MimetypeRegistry;
 
 /**
  * The effective configuration of the automatic OCR, with the defaults applied.
@@ -36,7 +37,7 @@ import org.apache.commons.lang3.StringUtils;
 public record OCRAutomaticConfiguration(boolean enabled, List<String> mimeTypes, List<String> xpaths,
         List<String> docTypes) {
 
-    public static final String DEFAULT_MIME_TYPE = "application/pdf";
+    public static final String DEFAULT_MIME_TYPE = MimetypeRegistry.PDF_MIMETYPE;
 
     public static final String DEFAULT_XPATH = "file:content";
 

@@ -57,6 +57,7 @@ import org.nuxeo.ecm.core.convert.api.ConversionException;
 import org.nuxeo.ecm.core.event.EventService;
 import org.nuxeo.ecm.core.event.impl.DocumentEventContext;
 import org.nuxeo.ecm.platform.dublincore.listener.DublinCoreListener;
+import org.nuxeo.ecm.platform.mimetype.interfaces.MimetypeRegistry;
 import org.nuxeo.runtime.api.Framework;
 import org.nuxeo.runtime.transaction.TransactionHelper;
 
@@ -160,7 +161,7 @@ public final class OCRDocumentProcessor {
                 log.debug("Document {}, {}: already OCRed", docId, xpath);
                 continue;
             }
-            if (OCRPdfTextHelper.MIME_PDF.equals(blob.getMimeType()) && hasTextLayer(blob)) {
+            if (MimetypeRegistry.PDF_MIMETYPE.equals(blob.getMimeType()) && hasTextLayer(blob)) {
                 log.debug("Document {}, {}: the PDF has a text layer, no OCR", docId, xpath);
                 continue;
             }

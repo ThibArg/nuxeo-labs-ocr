@@ -33,6 +33,7 @@ import org.nuxeo.ecm.core.api.blobholder.SimpleBlobHolder;
 import org.nuxeo.ecm.core.convert.api.ConversionException;
 import org.nuxeo.ecm.core.convert.extension.Converter;
 import org.nuxeo.ecm.core.convert.extension.ConverterDescriptor;
+import org.nuxeo.ecm.platform.mimetype.interfaces.MimetypeRegistry;
 import org.nuxeo.runtime.api.Framework;
 
 import nuxeo.labs.ocr.OCROptions;
@@ -73,7 +74,7 @@ public class OCRFulltextConverter implements Converter {
         Blob blob = blobHolder.getBlob();
         boolean enabled = Framework.isBooleanPropertyTrue(PROP_ENABLED);
         String text = "";
-        if (OCRPdfTextHelper.MIME_PDF.equals(blob.getMimeType())) {
+        if (MimetypeRegistry.PDF_MIMETYPE.equals(blob.getMimeType())) {
             BlobHolder extracted = OCRPdfTextHelper.extract(blobHolder, parameters);
             if (!enabled) {
                 return extracted;

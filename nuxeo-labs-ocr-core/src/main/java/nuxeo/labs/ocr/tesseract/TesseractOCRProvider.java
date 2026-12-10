@@ -46,6 +46,7 @@ import org.nuxeo.ecm.platform.commandline.executor.api.CmdParameters;
 import org.nuxeo.ecm.platform.commandline.executor.api.CommandLineExecutorService;
 import org.nuxeo.ecm.platform.commandline.executor.api.CommandNotAvailable;
 import org.nuxeo.ecm.platform.commandline.executor.api.ExecResult;
+import org.nuxeo.ecm.platform.mimetype.interfaces.MimetypeRegistry;
 import org.nuxeo.runtime.api.Framework;
 
 import nuxeo.labs.ocr.OCROptions;
@@ -102,14 +103,13 @@ public class TesseractOCRProvider implements OCRProvider {
 
     public static final String CMD_PDFTOPPM = "ocr-pdftoppm";
 
-    protected static final String MIME_PDF = "application/pdf";
-
     // Mime type -> file extension given to the source file
-    protected static final Map<String, String> SUPPORTED = Map.of(MIME_PDF, "pdf", "image/png", "png", "image/jpeg",
-            "jpg", "image/tiff", "tif", "image/bmp", "bmp");
+    protected static final Map<String, String> SUPPORTED = Map.of(MimetypeRegistry.PDF_MIMETYPE, "pdf", "image/png",
+            "png", "image/jpeg", "jpg", "image/tiff", "tif", "image/bmp", "bmp");
 
-    protected static final Map<String, String> EXTENSIONS = Map.of("pdf", MIME_PDF, "png", "image/png", "jpg",
-            "image/jpeg", "jpeg", "image/jpeg", "tif", "image/tiff", "tiff", "image/tiff", "bmp", "image/bmp");
+    protected static final Map<String, String> EXTENSIONS = Map.of("pdf", MimetypeRegistry.PDF_MIMETYPE, "png",
+            "image/png", "jpg", "image/jpeg", "jpeg", "image/jpeg", "tif", "image/tiff", "tiff", "image/tiff", "bmp",
+            "image/bmp");
 
     // A Tesseract language is a traineddata file name, possibly in a sub-folder (script/Latin).
     // Anything else is rejected: the value ends up on a command line and in a file path.
@@ -171,7 +171,7 @@ public class TesseractOCRProvider implements OCRProvider {
             workDir = Files.createTempDirectory(Environment.getDefault().getTemp().toPath(), "nxocr-");
             Path input = source.getFile().toPath();
             int pageCount = 1;
-            if (MIME_PDF.equals(mimeType)) {
+            if (MimetypeRegistry.PDF_MIMETYPE.equals(mimeType)) {
                 List<Path> pages = rasterize(input, workDir, dpi, options.searchablePdf());
                 pageCount = pages.size();
                 // Tesseract reads a text file listing the images as a single multi-page document
@@ -264,7 +264,7 @@ public class TesseractOCRProvider implements OCRProvider {
         // The work folder is deleted at the end of the OCR: move the PDF to a temporary file tracked by Nuxeo
         Blob pdf = Blobs.createBlobWithExtension(".pdf");
         Files.move(pdfFile, pdf.getFile().toPath(), StandardCopyOption.REPLACE_EXISTING);
-        pdf.setMimeType(MIME_PDF);
+        pdf.setMimeType(MimetypeRegistry.PDF_MIMETYPE);
         String baseName = StringUtils.defaultIfBlank(FilenameUtils.getBaseName(source.getFilename()), "document");
         pdf.setFilename(baseName + "-ocr.pdf");
         return pdf;
