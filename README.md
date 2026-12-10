@@ -2,7 +2,7 @@
 
 A Nuxeo LTS 2025 plugin that adds OCR to Nuxeo: extract the text of scanned PDFs and images and build searchable PDFs, on demand or automatically:
 
-* **On demand**: Use the misc [operations](#automation-operations) to perform the OCR whenevr your business logic requires it
+* **On demand**: Use the misc [operations](#automation-operations) to perform the OCR whenever your business logic requires it
 * **Automatic extraction** is done using one of two optional features, both disabled by default:
   * **Automatic OCR**: OCR a document when its file changes and store the text on the document, in a dedicated Facet/schema.
   * **Fulltext option**: make scans findable by the search of Nuxeo, without storing anything on the document.
@@ -18,22 +18,23 @@ OCR is exposed as a **service with pluggable providers**. The plugin ships one p
 > supported**. If you need the feature, **we strongly recommend that a Nuxeo Partner forks the code
 > and takes ownership** (tuning, maintenance, support).
 
-- [How it Works](#how-it-works)
-- [Install Tesseract in the Nuxeo Docker Image](#install-tesseract-in-the-nuxeo-docker-image)
-- [Languages](#languages)
-- [Configuration](#configuration)
-- [Automation Operations](#automation-operations)
-- [Automatic OCR vs Fulltext](#automatic-ocr-vs-fulltext)
-- [Automatic OCR](#automatic-ocr)
-- [Fulltext Indexing of Scans](#fulltext-indexing-of-scans)
-- [Java API](#java-api)
-- [Adding an OCR Provider](#adding-an-ocr-provider)
-- [Good to Know](#good-to-know)
-- [How to Build and Deploy](#how-to-build-and-deploy)
+* [How it Works](#how-it-works)
+* [Tesseract - Default Provider](#Tesseract-default-provider)
+  * [Install Tesseract in the Nuxeo Docker Image](#1-install-tesseract-in-the-nuxeo-docker-image)
+  * [Languages](#2-languages)
+* [Configuration](#configuration)
+* [Automation Operations](#automation-operations)
+* [Automatic OCR vs Fulltext](#automatic-ocr-vs-fulltext)
+* [Automatic OCR](#automatic-ocr)
+* [Fulltext Indexing of Scans](#fulltext-indexing-of-scans)
+* [Java API](#java-api)
+* [Adding an OCR Provider](#adding-an-ocr-provider)
+* [Good to Know](#good-to-know)
+* [How to Build and Deploy](#how-to-build-and-deploy)
 
 ## How it Works
 
-With the Tesseract (default) provider, and depending on [configuration](#configuration) (which document type(s), which field(s)):
+**With the Tesseract (default) provider**, and depending on [configuration](#configuration) (which document type(s), which field(s)):
 
 - An **image** (PNG, JPEG, TIFF, BMP) is sent to the `tesseract` command line.
 - A **PDF** is first converted to one image per page with `pdftoppm` (poppler-utils, already in the Nuxeo Docker image). Tesseract then reads all the pages in one run and returns a single text and, on request, a single searchable PDF.
@@ -43,7 +44,9 @@ With the Tesseract (default) provider, and depending on [configuration](#configu
 
 Everything runs locally, inside the Nuxeo container: no document leaves the server. Commands are run through the Nuxeo `CommandLineExecutor` service, with a time limit.
 
-## Install Tesseract in the Nuxeo Docker Image
+## Tesseract - Default Provider
+
+### 1. Install Tesseract in the Nuxeo Docker Image
 
 Add this to the Dockerfile that builds your Nuxeo image:
 
@@ -67,13 +70,13 @@ To check the installation, call the `OCR.GetInfo` operation: it tells if Tessera
 > [!NOTE]
 > The Nuxeo LTS 2025 image is based on Oracle Linux 9, whose repositories provide **Tesseract 4.1.1** (the LSTM engine, same engine family as Tesseract 5). The commands the plugin runs were checked with 4.1.1 in a Nuxeo 2025.28 image, and the unit tests run with 5.5 on macOS. If you need Tesseract 5 in the image, build it from source in your Dockerfile: the plugin only needs a `tesseract` command in the `PATH`.
 
-## Languages
+### 2. Languages
 
 Tesseract needs one data file (`<code>.traineddata`) per language. Codes have three letters (`eng`, `fra`, `deu`, `ara`, ...) and are combined with `+`: `eng+fra`.
 
 There are two ways to deploy the languages you need. They do not add up: when you use your own data folder, it replaces the languages of the packages.
 
-### 1. Language packages, in the Dockerfile
+#### • Language packages, in the Dockerfile
 
 This is the simplest way. Set the `OCR_LANGS` build argument of the Dockerfile snippet above, with one code per language, separated by spaces:
 
@@ -83,11 +86,11 @@ docker build --build-arg OCR_LANGS="fra deu ara" -t my-nuxeo .
 
 Each code installs the `tesseract-langpack-<code>` package (more than 120 are available) in `/usr/share/tesseract/tessdata`.
 
-### 2. Your own data folder
+#### • Your own data folder
 
 Use this to add a language without rebuilding the image, or to use other models: the more accurate (and slower) ["best" models](https://github.com/tesseract-ocr/tessdata_best), or models you trained.
 
-#### Getting the files
+##### Getting the files
 
 The Tesseract project publishes one `<code>.traineddata` file per language, in three GitHub repositories:
 
@@ -103,7 +106,7 @@ curl -L -o deu.traineddata https://github.com/tesseract-ocr/tessdata_fast/raw/ma
 
 These files work with Tesseract 4 and 5.
 
-#### Setting up the folder
+##### Setting up the folder
 
 1. Put the `.traineddata` files in a folder available in the container: a mounted volume, or a `COPY` in the Dockerfile.
 2. Set the folder in `nuxeo.conf`, and restart Nuxeo:
@@ -115,14 +118,14 @@ nuxeo.labs.ocr.tesseractdata.dir=/opt/nuxeo/tessdata
 > [!IMPORTANT]
 > When this property is set, Tesseract uses **only** this folder: the languages installed by the packages are ignored. The folder must hold all the languages you use, including the default ones. To keep the languages of the packages, copy them from `/usr/share/tesseract/tessdata` to your folder.
 
-#### Adding a language later
+##### Adding a language later
 
 With the folder on a mounted volume, adding a language is just adding its file to the folder: no image to rebuild, and no restart. The plugin asks Tesseract for the installed languages at each call, so the new language can be used at the next OCR.
 
 - The new language is used when a caller asks for it. To make it a default language, add it to `nuxeo.labs.ocr.tesseract.languages` (see below), which is a `nuxeo.conf` change.
 - In a cluster, all the Nuxeo nodes need the same files: use a shared volume.
 
-### Default languages
+#### Default languages
 
 The languages used when a caller does not give any are set in `nuxeo.conf` (default: `eng+fra`):
 
@@ -341,13 +344,14 @@ Your contribution **replaces** the default one as a whole (lists are not merged)
 
 Once the results are stored, the plugin fires the `ocrDone` event on the document. The `ocrXPaths` property of the event context holds the list of the fields that were just OCRed. Use it to chain your own logic (fill a field from the text, start a workflow, ...) in an event handler.
 
-The event is fired each time results are stored, whatever started the OCR: the automatic OCR, or `OCR.ProcessDocuments` even when the automatic OCR is disabled. `OCR.ExtractText` and `OCR.ToSearchablePDF` store nothing on the document and do not fire it.
-
 The event is not fired when nothing was stored (PDF with text, OCR failure, file already OCRed when `force` is `false`, ...).
+
+> [!NOTE]
+> The event is fired each time results are stored, whatever started the OCR: the automatic OCR, or `OCR.ProcessDocuments` even when the automatic OCR is disabled. `OCR.ExtractText` and `OCR.ToSearchablePDF` store nothing on the document and do not fire it.
 
 ### OCR Existing Documents
 
-The `OCR.ProcessDocuments` operation OCRs the documents found by a query, using the same configuration (mime types, fields, document types). It works whether or not `enabled` is `true`, and is reserved to administrators.
+The `OCR.ProcessDocuments` operation asynchronously OCRs the documents found by a query, using the same configuration (mime types, fields, document types). It works whether or not `enabled` is `true`, and is reserved to administrators.
 
 | Parameter | Description |
 | --- | --- |
