@@ -1,5 +1,10 @@
 # Nuxeo Labs OCR
 
+> [!WARNING]
+> This is **work in progress**. It will be forked to [Nuxeo Presales Sandboxes](https://github.com/nuxeo-sandbox) once ready.
+>
+> Do not use as is for now.
+
 A Nuxeo LTS 2025 plugin that adds OCR to Nuxeo: extract the text of scanned PDFs and images and build searchable PDFs, on demand or automatically:
 
 * **On demand**: Use the misc [operations](#automation-operations) to perform the OCR whenever your business logic requires it
