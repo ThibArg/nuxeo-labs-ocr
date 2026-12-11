@@ -21,13 +21,14 @@ package nuxeo.labs.ocr;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 
 import org.junit.Test;
 import org.nuxeo.ecm.core.api.DocumentModel;
 import org.nuxeo.ecm.core.api.event.DocumentEventTypes;
 
 /**
- * Tests that the {@code ocrDone} event is not audited by default.
+ * Tests that the {@code ocrDone} event is not audited by default, and not added to the {@code eventTypes} vocabulary.
  */
 public class TestOCRAuditDisabled extends AbstractTestOCRAudit {
 
@@ -40,5 +41,11 @@ public class TestOCRAuditDisabled extends AbstractTestOCRAudit {
         // Positive control: the audit does log the events of this document
         assertEquals(1, getEntries(doc, DocumentEventTypes.DOCUMENT_CREATED).size());
         assertEquals(0, getEntries(doc, OCRConstants.EVENT_OCR_DONE).size());
+    }
+
+    @Test
+    public void testOcrDoneIsNotAddedToTheEventTypes() {
+        // getEventType checks the vocabulary of the platform is loaded
+        assertNull(getEventType(OCRConstants.EVENT_OCR_DONE));
     }
 }

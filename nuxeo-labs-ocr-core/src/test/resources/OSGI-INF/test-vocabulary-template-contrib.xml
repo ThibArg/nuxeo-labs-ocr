@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<component name="nuxeo.labs.ocr.test.vocabulary.template">
+
+  <!--
+    Test only, deployed by AbstractTestOCRAudit. The eventTypes directory of the audit extends the
+    template-vocabulary template, which ships in org.nuxeo.ecm.default.config, a bundle the test features do not
+    deploy. Without it, eventTypes is not registered (logged at DEBUG only) and OCRAuditComponent has nothing to add
+    its row to. Copied from nuxeo-platform-default-config, OSGI-INF/nxdirectories-contrib.xml. template-directory
+    comes from the directory test feature.
+  -->
+  <extension target="org.nuxeo.ecm.directory.GenericDirectory" point="directories">
+    <directory name="template-vocabulary" template="true" extends="template-directory">
+      <schema>vocabulary</schema>
+      <idField>id</idField>
+    </directory>
+  </extension>
+
+</component>

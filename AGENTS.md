@@ -24,7 +24,8 @@ Java package: `nuxeo.labs.ocr`. Core bundle SymbolicName: `nuxeo.labs.ocr.nuxeo-
 | `ocr-fulltext-contrib.xml` | `ocrFulltext` converter (`OCRFulltextConverter`) |
 | `ocr-automatic-contrib.xml` | Default `automatic` contribution, `OCRAutomaticListener`, work queue `ocr` |
 | `ocr-bulk-contrib.xml` | Bulk action `ocrDocuments` (`OCRBulkAction`) |
-| `ocr-audit-contrib.xml` | Adds the `ocrDone` event to the `default` audit route, enabled by `nuxeo.labs.ocr.audit.enabled` |
+| `ocr-audit-contrib.xml` | Adds the `ocrDone` event to the `default` audit route, enabled by `nuxeo.labs.ocr.audit.enabled`. `OCRAuditComponent` adds it to the `eventTypes` vocabulary |
+| `deployment-fragment.xml` | Appends the translations of `ocrDone` to the Web UI JSON files and to the server `messages*.properties` |
 
 ### The service is provider-agnostic — keep it that way
 
@@ -73,6 +74,27 @@ Opt-in (`nuxeo.labs.ocr.automatic.enabled`, or a contribution to `automatic`). F
 - The bulk action only **schedules one `OCRWork` per document**, so the `ocr` queue is the single concurrency cap. The bulk command is therefore completed when the works are scheduled, not when the OCRs are done.
 - `OCRPdfTextHelper` holds the "this PDF already has text" check (`nuxeo.labs.ocr.pdf.min.chars`), shared by the converter and the processor.
 
+### Audit event in Web UI
+
+Web UI shows an audit event in three places, each translated differently:
+
+- History tab and Administration > Audit: JSON key `eventType.<eventId>`. Activity panel of a document: JSON key `activity.<eventId>`. Web UI builds these keys: no other key can be used. Files: `web/nuxeo.war/ui/i18n/messages*.json`.
+- "Performed actions" filter: the rows of the `eventTypes` vocabulary. `Directory.SuggestEntries` (`localize=true`) translates their labels with the **server** bundle, `nuxeo.war/WEB-INF/classes/messages*.properties`; a missing key shows as the key. Files: `OSGI-INF/l10n/messages_*.properties`. The label of the `ocrDone` row is the key `nuxeo.labs.audit.event.ocrDone`.
+
+The `ocrDone` row:
+
+- Added by `OCRAuditComponent.start()`, **only when `nuxeo.labs.ocr.audit.enabled` is true**, from `directories/nuxeo-labs-ocr-event-types.csv` (same columns as the platform's `event-types.csv`; a unique name, the server has a flat class path).
+- With `DirectoryService.loadFromCSV(..., skip_duplicate)`: a row already there is kept (an administrator may have changed its label). Inside `ClusterService.runAtomically` (nodes starting together on a new database), a transaction and `doPrivileged`. Any error is logged, never thrown: it must not prevent Nuxeo from starting. No `eventTypes` directory: skipped at DEBUG (the directory service starts before, order 97 vs 1000).
+- **Never contribute a `<dataFile>` to `eventTypes`**: a directory has a single data file, the merge of the descriptors replaces the platform's (51 rows lost on a new database), and the `legacy` policy only loads it when the table is created.
+- Not removed when the property is set back to `false`: the audit entries stay too.
+
+`deployment-fragment.xml`:
+
+- `<require>all</require>` on purpose: Web UI copies `messages-fr.json` to `-fr-FR`/`-fr-CA`, and `nuxeo-platform-lang`/`-lang-ext` copy files over `messages.properties`, `messages_en`, `messages_fr`. Appending before them would be erased. Do not replace it with `<require>org.nuxeo.web.ui</require>` (that also logs an "Unknown bundle" error without Web UI).
+- `<append>` merges two JSON files key by key (Jackson): an invalid JSON file breaks the deployment. `.properties` files are appended as text: ASCII only, other characters as `\u00e9` escapes.
+- Only English and French. Web UI has no per-key fallback to English: in other languages it shows the key.
+- Never verified on a running server (fragment, display): the README says so.
+
 ## Testing
 
 `mvn clean install` at the repo root runs everything. Single test: `mvn -pl nuxeo-labs-ocr-core test -Dtest=TestTesseractOCRProvider#testScannedPdf`.
@@ -87,8 +109,9 @@ Opt-in (`nuxeo.labs.ocr.automatic.enabled`, or a contribution to `automatic`). F
 | `TestOCRAutomaticConfiguration` | No | Disabled by default, contribution replacing the default one, document type filter |
 | `TestOCRAutomaticProperty` | No | Enabling from the nuxeo.conf property alone |
 | `TestOCRBulkAction` | No | `OCR.ProcessDocuments`: processing, `force`, administrators only |
-| `TestOCRAudit` | No | Audit entry of `ocrDone` when the property is on (comment, `system` user), the save stays silent |
-| `TestOCRAuditDisabled` | No | No audit entry by default |
+| `TestOCRAudit` | No | Audit entry of `ocrDone` when the property is on (comment, `system` user), the save stays silent; `ocrDone` row added to `eventTypes`, platform rows kept, row re-added if removed, changed label kept |
+| `TestOCRAuditDisabled` | No | No audit entry and no `eventTypes` row by default |
+| `TestOCRTranslations` | No | Plain JUnit on `target/classes`: JSON valid with the Web UI keys, EN/FR same keys, `.properties` ASCII, CSV labels translated, every `<append from>` of the fragment exists |
 
 - Tests needing an external command use `Assume`: they are **skipped, not failed**, when the command is missing. When you touch the Tesseract provider, check the build output shows `Skipped: 0` — otherwise you have tested nothing.
 - Test files (image of a text, scanned PDF, text PDF) are generated at run time by `OCRTestUtils`. Do not commit binary test files.
@@ -98,6 +121,7 @@ Opt-in (`nuxeo.labs.ocr.automatic.enabled`, or a contribution to `automatic`). F
 - Properties are set per test with `@WithFrameworkProperty`.
 - Tests that do not deploy the audit log `nuxeo.labs.ocr.audit references missing [target=org.nuxeo.audit.service.AuditComponent;point=routes]` at startup: expected, the audit is always there on a server.
 - The audit tests share `AbstractTestOCRAudit`. `AuditFeature` must be listed **before** `CoreFeature` (it refuses to start otherwise), and they call `nextTransaction()` twice: once for the OCR work, once for the audit of the event that work fires.
+- `AbstractTestOCRAudit` deploys `test-vocabulary-template-contrib.xml`: it supplies `template-vocabulary` (from `org.nuxeo.ecm.default.config`, not deployed by the test features), without which `eventTypes` is not registered and the vocabulary tests would test nothing. `getEventType` checks the platform rows are there (positive control).
 - Fulltext search on `ocr:results/*/text` is **not tested**: the test repository (H2) has fulltext search disabled. Never verified on a running server either; the README says so.
 - What is not automated: the provider running inside a real Nuxeo container. After a change to the commands, build a Nuxeo image with the Dockerfile snippet of the README and run the same commands in it (Tesseract 4.1.1 there, not the 5.x of the dev machine).
 

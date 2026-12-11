@@ -20,19 +20,33 @@
 package nuxeo.labs.ocr;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 import org.nuxeo.ecm.core.api.DocumentModel;
 import org.nuxeo.ecm.core.api.event.DocumentEventTypes;
 import org.nuxeo.ecm.core.api.security.SecurityConstants;
+import org.nuxeo.ecm.directory.Session;
+import org.nuxeo.runtime.api.Framework;
 import org.nuxeo.runtime.test.runner.WithFrameworkProperty;
 
+import nuxeo.labs.ocr.audit.OCRAuditComponent;
+
 /**
- * Tests the audit entry added by the {@code ocrDone} event when {@code nuxeo.labs.ocr.audit.enabled} is true.
+ * Tests the audit entry added by the {@code ocrDone} event when {@code nuxeo.labs.ocr.audit.enabled} is true, and the
+ * row of the {@code eventTypes} vocabulary added at startup.
  */
 @WithFrameworkProperty(name = OCRConstants.AUDIT_ENABLED_PROPERTY, value = "true")
 public class TestOCRAudit extends AbstractTestOCRAudit {
+
+    protected static final String VOCABULARY_SCHEMA = "vocabulary";
+
+    protected static final String LABEL = "label";
+
+    /** Key of the server translations (OSGI-INF/l10n/messages_*.properties). */
+    protected static final String LABEL_KEY = "nuxeo.labs.audit.event.ocrDone";
 
     @Test
     public void testOcrDoneIsAudited() throws Exception {
@@ -54,5 +68,53 @@ public class TestOCRAudit extends AbstractTestOCRAudit {
         // Positive control: the audit does log the events of this document
         assertEquals(1, getEntries(doc, DocumentEventTypes.DOCUMENT_CREATED).size());
         assertEquals(0, getEntries(doc, DocumentEventTypes.DOCUMENT_UPDATED).size());
+    }
+
+    @Test
+    public void testOcrDoneIsAddedToTheEventTypes() {
+        DocumentModel row = getEventType(OCRConstants.EVENT_OCR_DONE);
+        assertNotNull(row);
+        assertEquals(LABEL_KEY, row.getProperty(VOCABULARY_SCHEMA, LABEL));
+    }
+
+    @Test
+    public void testEventTypeRemovedIsAddedAgain() {
+        try (Session dirSession = directoryService.open(OCRAuditComponent.EVENT_TYPES_DIRECTORY)) {
+            dirSession.deleteEntry(OCRConstants.EVENT_OCR_DONE);
+        }
+        assertNull(getEventType(OCRConstants.EVENT_OCR_DONE));
+
+        // Nuxeo restarts
+        getAuditComponent().registerEventTypes();
+
+        DocumentModel row = getEventType(OCRConstants.EVENT_OCR_DONE);
+        assertNotNull(row);
+        assertEquals(LABEL_KEY, row.getProperty(VOCABULARY_SCHEMA, LABEL));
+    }
+
+    @Test
+    public void testEventTypeChangedByAnAdministratorIsKept() {
+        setEventTypeLabel("Custom label");
+        try {
+            // Nuxeo restarts
+            getAuditComponent().registerEventTypes();
+
+            DocumentModel row = getEventType(OCRConstants.EVENT_OCR_DONE);
+            assertEquals("Custom label", row.getProperty(VOCABULARY_SCHEMA, LABEL));
+        } finally {
+            setEventTypeLabel(LABEL_KEY);
+        }
+    }
+
+    protected OCRAuditComponent getAuditComponent() {
+        return (OCRAuditComponent) Framework.getRuntime().getComponent("nuxeo.labs.ocr.audit");
+    }
+
+    protected void setEventTypeLabel(String label) {
+        try (Session dirSession = directoryService.open(OCRAuditComponent.EVENT_TYPES_DIRECTORY)) {
+            DocumentModel row = dirSession.getEntry(OCRConstants.EVENT_OCR_DONE);
+            row.setProperty(VOCABULARY_SCHEMA, LABEL, label);
+            dirSession.updateEntry(row);
+        }
     }
 }

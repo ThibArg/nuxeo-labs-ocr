@@ -85,6 +85,18 @@
       <artifactId>nuxeo-automation-core</artifactId>
       <scope>provided</scope>
     </dependency>
+    <!-- DirectoryService: adds ocrDone to the eventTypes vocabulary -->
+    <dependency>
+      <groupId>org.nuxeo.ecm.platform</groupId>
+      <artifactId>nuxeo-platform-directory-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <!-- ClusterService: one node at a time adds it -->
+    <dependency>
+      <groupId>org.nuxeo.runtime</groupId>
+      <artifactId>nuxeo-runtime-cluster</artifactId>
+      <scope>provided</scope>
+    </dependency>
     <dependency>
       <groupId>com.fasterxml.jackson.core</groupId>
       <artifactId>jackson-databind</artifactId>

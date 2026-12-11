@@ -1,0 +1,4 @@
+{
+  "activity.ocrDone": "ran OCR on the document",
+  "eventType.ocrDone": "OCR Done"
+}

@@ -7,7 +7,7 @@
 
 A Nuxeo LTS 2025 plugin (2025.16 or later) that adds OCR to Nuxeo: extract the text of scanned PDFs and images and build searchable PDFs, on demand or automatically:
 
-* **On demand**: use the [operations](#automation-operations) to run the OCR whenever your business logic requires it.
+* **On demand**: use the [operations](#automation-operations) to run the OCR whenever your business logic requires it, then handle the result.
 * **Automatic extraction** is done using one of two optional features, both disabled by default:
   * **Automatic OCR**: OCR a document when its file changes and store the text on the document, in a dedicated facet/schema.
   * **Fulltext option**: make scans findable by the search of Nuxeo, without storing anything on the document.
@@ -159,7 +159,7 @@ All the properties are optional, have default values and are set in `nuxeo.conf`
 | `nuxeo.labs.ocr.tesseract.threads` | `1` | Threads used by one Tesseract process. Read at startup. |
 | `nuxeo.labs.ocr.automatic.enabled` | `false` | OCR documents automatically when their file is created or replaced. Read at startup. See [Automatic OCR](#automatic-ocr), and [which one to use](#automatic-ocr-vs-fulltext). |
 | `nuxeo.labs.ocr.automatic.threads` | `2` | Number of automatic OCRs running at the same time, per Nuxeo node. Read at startup. |
-| `nuxeo.labs.ocr.audit.enabled` | `false` | Add an entry to the audit each time OCR results are stored on a document. Read at startup. See [Audit Entry](#audit-entry). |
+| `nuxeo.labs.ocr.audit.enabled` | `false` | Add an entry to the audit each time OCR results are stored on a document, and offer the event in the audit filter of Web UI. Read at startup. See [Audit Entry](#audit-entry). |
 | `nuxeo.labs.ocr.fulltext.enabled` | `false` | OCR scanned PDFs and images for the fulltext index. See [Fulltext Indexing of Scans](#fulltext-indexing-of-scans), and [which one to use](#automatic-ocr-vs-fulltext). |
 | `nuxeo.labs.ocr.pdf.min.chars` | `50` | A PDF whose text is shorter than this is considered a scan and is OCRed. Used by the automatic OCR and by the fulltext option. |
 
@@ -376,8 +376,21 @@ Each `ocrDone` event then adds an entry to the audit of the document:
 - There is one entry per OCRed document, also with `OCR.ProcessDocuments`: mind the volume on a large repository.
 - The property is read at startup.
 
+#### In Web UI
+
+The event is translated in English and French:
+
+| Where | English | French |
+| --- | --- | --- |
+| _History_ tab of the document, _Administration_ > _Audit_ | OCR Done | OCR effectué |
+| _Activity_ panel of the document | system ran OCR on the document | system a effectué l'OCR du document |
+| _Performed actions_ filter of these screens | OCR Done | OCR effectué |
+
+- To be offered by the filter, the event must be in the `eventTypes` vocabulary. When the property is `true`, the plugin adds it at startup, with the label `nuxeo.labs.audit.event.ocrDone` (translated by the server). The other values of the vocabulary are kept, and so is this one if you change its label. It stays when you set the property back to `false`, like the entries already in the audit.
+- In the other languages, Web UI shows the translation keys (`eventType.ocrDone`, `activity.ocrDone`). To translate them, add these keys to the `messages-<language>.json` file of Web UI, for example from a Nuxeo Studio project.
+
 > [!NOTE]
-> This was checked by the unit tests, with the in-memory audit of Nuxeo. It was **not verified** on a running server: check how the entry shows in your audit before relying on it.
+> The audit entry and the value added to the vocabulary were checked by the unit tests, with the in-memory audit of Nuxeo. It was **not verified** on a running server, the translations in Web UI neither: check how the entry shows in your audit before relying on it.
 
 ### OCR Existing Documents
 

@@ -1,6 +1,13 @@
 <?xml version="1.0"?>
 <component name="nuxeo.labs.ocr.audit">
 
+  <!--
+    When nuxeo.labs.ocr.audit.enabled=true, adds ocrDone to the eventTypes vocabulary at startup (the "Performed
+    actions" filter of the Web UI audit screens), from directories/nuxeo-labs-ocr-event-types.csv. Done in code,
+    not with a <dataFile>: that would replace the data file of the platform. See OCRAuditComponent.
+  -->
+  <implementation class="nuxeo.labs.ocr.audit.OCRAuditComponent" />
+
   <!-- ========== Audit of the stored OCR results ========== -->
   <!--
     Off unless nuxeo.labs.ocr.audit.enabled=true in nuxeo.conf (read at startup).
