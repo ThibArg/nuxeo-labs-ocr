@@ -122,6 +122,12 @@
       <artifactId>nuxeo-automation-test</artifactId>
       <scope>test</scope>
     </dependency>
+    <!-- AuditFeature, for the test of the audit entry -->
+    <dependency>
+      <groupId>org.nuxeo.ecm.platform</groupId>
+      <artifactId>nuxeo-platform-audit-test</artifactId>
+      <scope>test</scope>
+    </dependency>
     <!-- Builds the scanned PDF used by the Tesseract tests -->
     <dependency>
       <groupId>org.apache.pdfbox</groupId>

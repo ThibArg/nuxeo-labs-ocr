@@ -5,7 +5,7 @@
 >
 > Do not use as is for now.
 
-A Nuxeo LTS 2025 plugin that adds OCR to Nuxeo: extract the text of scanned PDFs and images and build searchable PDFs, on demand or automatically:
+A Nuxeo LTS 2025 plugin (2025.16 or later) that adds OCR to Nuxeo: extract the text of scanned PDFs and images and build searchable PDFs, on demand or automatically:
 
 * **On demand**: use the [operations](#automation-operations) to run the OCR whenever your business logic requires it.
 * **Automatic extraction** is done using one of two optional features, both disabled by default:
@@ -159,6 +159,7 @@ All the properties are optional, have default values and are set in `nuxeo.conf`
 | `nuxeo.labs.ocr.tesseract.threads` | `1` | Threads used by one Tesseract process. Read at startup. |
 | `nuxeo.labs.ocr.automatic.enabled` | `false` | OCR documents automatically when their file is created or replaced. Read at startup. See [Automatic OCR](#automatic-ocr), and [which one to use](#automatic-ocr-vs-fulltext). |
 | `nuxeo.labs.ocr.automatic.threads` | `2` | Number of automatic OCRs running at the same time, per Nuxeo node. Read at startup. |
+| `nuxeo.labs.ocr.audit.enabled` | `false` | Add an entry to the audit each time OCR results are stored on a document. Read at startup. See [Audit Entry](#audit-entry). |
 | `nuxeo.labs.ocr.fulltext.enabled` | `false` | OCR scanned PDFs and images for the fulltext index. See [Fulltext Indexing of Scans](#fulltext-indexing-of-scans), and [which one to use](#automatic-ocr-vs-fulltext). |
 | `nuxeo.labs.ocr.pdf.min.chars` | `50` | A PDF whose text is shorter than this is considered a scan and is OCRed. Used by the automatic OCR and by the fulltext option. |
 
@@ -298,7 +299,7 @@ nuxeo.labs.ocr.automatic.enabled=true
 - A **PDF that already has text** is not OCRed (see `nuxeo.labs.ocr.pdf.min.chars`).
 - It uses the default provider and its default languages.
 - The result is stored in the `ocr:results` field, which comes with the `OCR` facet added to the document.
-- Storing the result is not a user change: no new version, `dc:modified` and `dc:lastContributor` are not changed, no audit entry.
+- Storing the result is not a user change: no new version, `dc:modified` and `dc:lastContributor` are not changed, no audit entry (unless you ask for one, see [Audit Entry](#audit-entry)).
 - When a file is replaced or removed, its previous result is removed in the same save (and the facet with the last result): a stored text never describes an older file.
 - Proxies and versions are ignored.
 - An OCR failure is logged as a warning and the document is left as it is.
@@ -353,6 +354,30 @@ The event is not fired when nothing was stored (PDF with text, OCR failure, file
 
 > [!NOTE]
 > The event is fired each time results are stored, whatever started the OCR: the automatic OCR, or `OCR.ProcessDocuments` even when the automatic OCR is disabled. `OCR.ExtractText` and `OCR.ToSearchablePDF` store nothing on the document and do not fire it.
+
+### Audit Entry
+
+By default, storing the results leaves nothing in the audit. If you need a trace of it (in a regulated environment, for example), set this in `nuxeo.conf`:
+
+```properties
+nuxeo.labs.ocr.audit.enabled=true
+```
+
+Each `ocrDone` event then adds an entry to the audit of the document:
+
+| Field | Value |
+| --- | --- |
+| Event | `ocrDone` |
+| User | `system`: the OCR runs in the background, not as the user who added the file. Adding the file is audited under that user's name, as usual. |
+| Comment | What was OCRed and how, for example `OCR text stored: file:content (tesseract, eng+fra, 3 page(s))` |
+
+- Nothing else changes: still no new version, `dc:modified` and `dc:lastContributor` are not changed, and there is no `documentModified` entry.
+- Only stored results are audited: a failed or skipped OCR fires no event and leaves no entry.
+- There is one entry per OCRed document, also with `OCR.ProcessDocuments`: mind the volume on a large repository.
+- The property is read at startup.
+
+> [!NOTE]
+> This was checked by the unit tests, with the in-memory audit of Nuxeo. It was **not verified** on a running server: check how the entry shows in your audit before relying on it.
 
 ### OCR Existing Documents
 

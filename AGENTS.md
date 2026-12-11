@@ -24,6 +24,7 @@ Java package: `nuxeo.labs.ocr`. Core bundle SymbolicName: `nuxeo.labs.ocr.nuxeo-
 | `ocr-fulltext-contrib.xml` | `ocrFulltext` converter (`OCRFulltextConverter`) |
 | `ocr-automatic-contrib.xml` | Default `automatic` contribution, `OCRAutomaticListener`, work queue `ocr` |
 | `ocr-bulk-contrib.xml` | Bulk action `ocrDocuments` (`OCRBulkAction`) |
+| `ocr-audit-contrib.xml` | Adds the `ocrDone` event to the `default` audit route, enabled by `nuxeo.labs.ocr.audit.enabled` |
 
 ### The service is provider-agnostic — keep it that way
 
@@ -64,6 +65,8 @@ Opt-in (`nuxeo.labs.ocr.automatic.enabled`, or a contribution to `automatic`). F
 - `OCRDocumentProcessor.process` works in three steps: find candidates in a transaction, **OCR outside any transaction**, store in a new one. Do not merge them: a command line run in a transaction is killed when the transaction is about to time out.
 - Before storing, the digest of the blob is compared with the one that was OCRed; the result is dropped if the blob changed meanwhile. The stored digest is also what makes `force=false` skip a blob already OCRed.
 - The result is stored with a **silent save** (`setSilentSave`: no version, no dublincore, no audit, no notification, and `disableOCRListener` so the plugin does not react to its own save). Any new save made by the plugin must use it.
+- **The audit entry is opt-in and comes from the `ocrDone` event**, never from the save: do not remove `DISABLE_AUDIT_LOGGER` from the silent save (it would log a `documentModified` by `system`). The audit reads that flag from the event context, which the `ocrDone` context does not carry. The comment of the entry is set on the event (`ctx.setComment`), cut to 1024 characters (comment column of the SQL audit backend).
+- The audit contribution uses the `routes` extension point, which exists since Nuxeo 2025.16: this is the minimum server version of the plugin. Do not go back to the deprecated `event` point.
 - An OCR failure is logged (WARN) and never fails the work.
 - The `automatic` descriptor has a single id: a contribution **replaces** the previous one, lists are not merged. Empty lists mean defaults (PDF, `file:content`, all types). `doc-type` is an exact match. No wildcard XPath.
 - `OCRAutomaticConfiguration` is built once in `OCRServiceImpl.start()`. `enabled` only governs the listener: `OCR.ProcessDocuments` uses the rest of the configuration even when it is off.
@@ -84,6 +87,8 @@ Opt-in (`nuxeo.labs.ocr.automatic.enabled`, or a contribution to `automatic`). F
 | `TestOCRAutomaticConfiguration` | No | Disabled by default, contribution replacing the default one, document type filter |
 | `TestOCRAutomaticProperty` | No | Enabling from the nuxeo.conf property alone |
 | `TestOCRBulkAction` | No | `OCR.ProcessDocuments`: processing, `force`, administrators only |
+| `TestOCRAudit` | No | Audit entry of `ocrDone` when the property is on (comment, `system` user), the save stays silent |
+| `TestOCRAuditDisabled` | No | No audit entry by default |
 
 - Tests needing an external command use `Assume`: they are **skipped, not failed**, when the command is missing. When you touch the Tesseract provider, check the build output shows `Skipped: 0` — otherwise you have tested nothing.
 - Test files (image of a text, scanned PDF, text PDF) are generated at run time by `OCRTestUtils`. Do not commit binary test files.
@@ -91,6 +96,8 @@ Opt-in (`nuxeo.labs.ocr.automatic.enabled`, or a contribution to `automatic`). F
 - Automatic OCR tests wait for the works with `TransactionalFeature.nextTransaction()`, never with a sleep. A test asserting that no OCR happened checks `MockOCRProvider.CALLS`, after a positive control.
 - The `automatic` test contributions (`test-automatic-*.xml`) are deployed per class or per method with `@Deploy`; they are not in the test bundle manifest. A property expanded in XML at startup (`nuxeo.labs.ocr.automatic.enabled`) needs a **class-level** `@WithFrameworkProperty`.
 - Properties are set per test with `@WithFrameworkProperty`.
+- Tests that do not deploy the audit log `nuxeo.labs.ocr.audit references missing [target=org.nuxeo.audit.service.AuditComponent;point=routes]` at startup: expected, the audit is always there on a server.
+- The audit tests share `AbstractTestOCRAudit`. `AuditFeature` must be listed **before** `CoreFeature` (it refuses to start otherwise), and they call `nextTransaction()` twice: once for the OCR work, once for the audit of the event that work fires.
 - Fulltext search on `ocr:results/*/text` is **not tested**: the test repository (H2) has fulltext search disabled. Never verified on a running server either; the README says so.
 - What is not automated: the provider running inside a real Nuxeo container. After a change to the commands, build a Nuxeo image with the Dockerfile snippet of the README and run the same commands in it (Tesseract 4.1.1 there, not the 5.x of the dev machine).
 

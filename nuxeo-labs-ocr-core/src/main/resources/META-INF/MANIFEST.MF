@@ -12,4 +12,5 @@ Nuxeo-Component: OSGI-INF/ocr-core-types-contrib.xml,
  OSGI-INF/ocr-operations-contrib.xml,
  OSGI-INF/ocr-fulltext-contrib.xml,
  OSGI-INF/ocr-automatic-contrib.xml,
- OSGI-INF/ocr-bulk-contrib.xml
+ OSGI-INF/ocr-bulk-contrib.xml,
+ OSGI-INF/ocr-audit-contrib.xml

@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.nuxeo.ecm.core.api.Blob;
@@ -86,6 +87,11 @@ public final class OCRDocumentProcessor {
 
     // Same value as NotificationConstants.DISABLE_NOTIFICATION_SERVICE (nuxeo-platform-notification)
     protected static final String DISABLE_NOTIFICATION_SERVICE = "disableNotificationService";
+
+    protected static final String COMMENT_PREFIX = "OCR text stored: ";
+
+    // Size of the comment column of the SQL audit backend
+    protected static final int COMMENT_MAX_LENGTH = 1024;
 
     protected record Candidate(String xpath, Blob blob, String digest) {
     }
@@ -187,6 +193,7 @@ public final class OCRDocumentProcessor {
             return List.of();
         }
         var stored = new ArrayList<String>();
+        var comments = new ArrayList<String>();
         List<Map<String, Serializable>> results = getResults(doc);
         for (var item : done) {
             String xpath = item.candidate().xpath();
@@ -198,6 +205,7 @@ public final class OCRDocumentProcessor {
             results.removeIf(result -> xpath.equals(result.get(RESULT_XPATH)));
             results.add(toMap(item));
             stored.add(xpath);
+            comments.add(toComment(item));
         }
         if (stored.isEmpty()) {
             return stored;
@@ -211,8 +219,19 @@ public final class OCRDocumentProcessor {
 
         var ctx = new DocumentEventContext(session, session.getPrincipal(), doc);
         ctx.setProperty(EVENT_PROP_XPATHS, stored);
+        // The comment of the audit entry, when the event is audited (nuxeo.labs.ocr.audit.enabled)
+        ctx.setComment(StringUtils.abbreviate(COMMENT_PREFIX + String.join("; ", comments), COMMENT_MAX_LENGTH));
         Framework.getService(EventService.class).fireEvent(ctx.newEvent(EVENT_OCR_DONE));
         return stored;
+    }
+
+    /**
+     * @return what was OCRed and how, for example {@code file:content (tesseract, eng+fra, 3 page(s))}
+     */
+    protected static String toComment(Done done) {
+        OCRResult result = done.result();
+        return "%s (%s, %s, %d page(s))".formatted(done.candidate().xpath(), result.provider(), result.languages(),
+                result.pageCount());
     }
 
     protected static Map<String, Serializable> toMap(Done done) {

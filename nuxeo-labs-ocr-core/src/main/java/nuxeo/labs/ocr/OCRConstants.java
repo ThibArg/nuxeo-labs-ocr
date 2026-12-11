@@ -57,6 +57,12 @@ public final class OCRConstants {
     public static final String EVENT_PROP_XPATHS = "ocrXPaths";
 
     /**
+     * nuxeo.conf property: when {@code true}, the {@link #EVENT_OCR_DONE} event adds an entry to the audit. Read at
+     * startup.
+     */
+    public static final String AUDIT_ENABLED_PROPERTY = "nuxeo.labs.ocr.audit.enabled";
+
+    /**
      * Context data to set to {@code Boolean.TRUE} on a document before saving it, to skip the automatic OCR for
      * that save.
      */

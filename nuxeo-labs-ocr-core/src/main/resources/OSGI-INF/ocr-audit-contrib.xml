@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<component name="nuxeo.labs.ocr.audit">
+
+  <!-- ========== Audit of the stored OCR results ========== -->
+  <!--
+    Off unless nuxeo.labs.ocr.audit.enabled=true in nuxeo.conf (read at startup).
+    When on, the ocrDone event, fired each time OCR results are stored on a document, adds an entry to the audit.
+    The save of the results itself stays silent (see OCRDocumentProcessor.setSilentSave).
+    The "routes" extension point exists since Nuxeo 2025.16.
+  -->
+  <extension target="org.nuxeo.audit.service.AuditComponent" point="routes">
+    <route name="default">
+      <event name="ocrDone" enabled="${nuxeo.labs.ocr.audit.enabled:=false}" />
+    </route>
+  </extension>
+
+</component>
