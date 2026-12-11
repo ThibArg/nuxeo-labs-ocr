@@ -51,8 +51,9 @@ Java package: `nuxeo.labs.ocr`. Core bundle SymbolicName: `nuxeo.labs.ocr.nuxeo-
 
 ### Fulltext converter
 
-Nuxeo's fulltext extraction calls `any2text`, which picks **the last registered converter** from the blob's mime type to `text/plain`. `ocrFulltext` registers for `application/pdf` (replacing `pdf2text`, hence the `<require>org.nuxeo.ecm.core.convert.plugins</require>`) and for image types (which have no extractor by default).
+Nuxeo's fulltext extraction calls `any2text`, which picks **the last registered converter** from the blob's mime type to `text/plain`. `ocrFulltext` registers for `application/pdf` (replacing `pdf2text`) and for image types (which have no extractor by default).
 
+- `pdf2text` is registered by **two** components: `org.nuxeo.ecm.core.convert.plugins` and `org.nuxeo.ecm.platform.convert.plugins` (`nuxeo-platform-convert`, always on a server). Registering a converter again merges the descriptors and puts it back last for its mime types, so `ocr-fulltext-contrib.xml` **requires both**. With only the first one, `pdf2text` won on a real server and PDFs were never OCRed.
 - It is therefore **always in the path of PDF text extraction**, even when the feature is off. When `nuxeo.labs.ocr.fulltext.enabled` is not `true` it must behave exactly like the platform: delegate PDFs to `pdf2text`, return an empty text for images. Do not add any other behaviour to the disabled path.
 - An OCR failure is logged and swallowed: it must never fail the indexing of a document.
 - Do **not** register other converters keyed on real mime type pairs (for example image → `application/pdf`): the last registered wins platform-wide, and every image-to-PDF conversion would then run an OCR. Expose new features as operations instead.
@@ -103,7 +104,7 @@ The `ocrDone` row:
 | --- | --- | --- |
 | `TestOCRService` | No | Provider registry, default provider, disabling a provider |
 | `TestOCROperations` | No | The three operations, against `MockOCRProvider` |
-| `TestOCRFulltextConverter` | No (needs `pdftotext` for the PDF cases) | Enabled/disabled paths, through `any2text` |
+| `TestOCRFulltextConverter` | No (needs `pdftotext` for the PDF cases) | Enabled/disabled paths, through `any2text`; `ocrFulltext` wins over the `pdf2text` of `nuxeo-platform-convert` |
 | `TestTesseractOCRProvider` | Yes | The real pipeline: image, PDF, searchable PDF, languages, limits; one end-to-end automatic OCR |
 | `TestOCRAutomatic` | No (needs `pdftotext` for the text PDF case) | Listener, work and processor, against `MockOCRProvider`: what is OCRed, what is not, silent save, replaced and removed blobs, `ocrDone` |
 | `TestOCRAutomaticConfiguration` | No | Disabled by default, contribution replacing the default one, document type filter |
@@ -120,6 +121,8 @@ The `ocrDone` row:
 - The `automatic` test contributions (`test-automatic-*.xml`) are deployed per class or per method with `@Deploy`; they are not in the test bundle manifest. A property expanded in XML at startup (`nuxeo.labs.ocr.automatic.enabled`) needs a **class-level** `@WithFrameworkProperty`.
 - Properties are set per test with `@WithFrameworkProperty`.
 - Tests that do not deploy the audit log `nuxeo.labs.ocr.audit references missing [target=org.nuxeo.audit.service.AuditComponent;point=routes]` at startup: expected, the audit is always there on a server.
+- Tests that do not deploy `nuxeo-platform-convert` log `nuxeo.labs.ocr.fulltext requires [service:org.nuxeo.ecm.platform.convert.plugins]` (pending): expected, `ocrFulltext` is then not registered. Only `TestOCRFulltextConverter` needs it.
+- `TestOCRFulltextConverter` deploys `org.nuxeo.ecm.platform.convert:OSGI-INF/convert-service-contrib.xml` as a **single contribution**, not the whole bundle: the harness deploys bundles in `HashSet` order (not the order of the `@Deploy`), then the single contributions of bundles not deployed, after all of them. This reproduces the server order every time: the test fails without the `require`. Do not change it to `@Deploy("org.nuxeo.ecm.platform.convert")`, which passes by chance.
 - The audit tests share `AbstractTestOCRAudit`. `AuditFeature` must be listed **before** `CoreFeature` (it refuses to start otherwise), and they call `nextTransaction()` twice: once for the OCR work, once for the audit of the event that work fires.
 - `AbstractTestOCRAudit` deploys `test-vocabulary-template-contrib.xml`: it supplies `template-vocabulary` (from `org.nuxeo.ecm.default.config`, not deployed by the test features), without which `eventTypes` is not registered and the vocabulary tests would test nothing. `getEventType` checks the platform rows are there (positive control).
 - Fulltext search on `ocr:results/*/text` is **not tested**: the test repository (H2) has fulltext search disabled. Never verified on a running server either; the README says so.

@@ -1,8 +1,12 @@
 <?xml version="1.0"?>
 <component name="nuxeo.labs.ocr.fulltext">
 
-  <!-- Must be registered after pdf2text: the last converter registered for a mime type pair wins -->
+  <!--
+    Must be registered after pdf2text: the last converter registered for a mime type pair wins.
+    pdf2text is registered by both components below, and registering it again puts it back last.
+  -->
   <require>org.nuxeo.ecm.core.convert.plugins</require>
+  <require>org.nuxeo.ecm.platform.convert.plugins</require>
   <require>nuxeo.labs.ocr.service</require>
 
   <!--

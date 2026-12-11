@@ -69,6 +69,12 @@
       <artifactId>nuxeo-core-convert</artifactId>
       <scope>provided</scope>
     </dependency>
+    <!-- Also registers pdf2text: ocr-fulltext-contrib.xml must be registered after it -->
+    <dependency>
+      <groupId>org.nuxeo.ecm.platform</groupId>
+      <artifactId>nuxeo-platform-convert</artifactId>
+      <scope>provided</scope>
+    </dependency>
     <!-- MimetypeRegistry.PDF_MIMETYPE -->
     <dependency>
       <groupId>org.nuxeo.ecm.core</groupId>

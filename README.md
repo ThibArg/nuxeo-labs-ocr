@@ -450,6 +450,9 @@ It uses the default provider and its default languages. An OCR failure is logged
 
 A PDF mixing text pages and scanned pages has enough text to be considered a regular PDF: its scanned pages are not OCRed by this option.
 
+- **Picture documents.** The views of a Picture (`picture:views`: Small, Medium, FullHD, ...) are images too: with this option, each view is OCRed, in addition to the original file. Not handled yet.
+- **Overriding `pdf2text`.** The plugin takes over PDF text extraction by registering its converter after `pdf2text`. If your own contribution registers `pdf2text` again, add `<require>nuxeo.labs.ocr.fulltext</require>` to it. Otherwise PDFs go back to `pdf2text` and are never OCRed.
+
 ## Java API
 
 ```java

@@ -44,11 +44,17 @@ import nuxeo.labs.ocr.convert.OCRFulltextConverter;
 /**
  * Tests the fulltext integration through {@code any2text}, the converter the fulltext indexing of Nuxeo calls. The
  * OCR itself is done by {@link MockOCRProvider}, set as the default provider.
+ * <p>
+ * The converters of {@code org.nuxeo.ecm.platform.convert} are deployed as on a server: they register {@code pdf2text}
+ * again, which takes PDFs back from {@code ocrFulltext} if it is registered after it. They are deployed as a single
+ * contribution on purpose: the harness deploys it after all the bundles (whose order is not the order of the
+ * annotations), so this test fails if {@code ocrFulltext} does not wait for it.
  */
 @RunWith(FeaturesRunner.class)
 @Features(CoreFeature.class)
 @Deploy("nuxeo.labs.ocr.nuxeo-labs-ocr-core")
 @Deploy("nuxeo.labs.ocr.nuxeo-labs-ocr-core.tests:OSGI-INF/test-mock-provider-contrib.xml")
+@Deploy("org.nuxeo.ecm.platform.convert:OSGI-INF/convert-service-contrib.xml")
 @WithFrameworkProperty(name = OCRService.DEFAULT_PROVIDER_PROPERTY, value = MockOCRProvider.NAME)
 public class TestOCRFulltextConverter {
 
