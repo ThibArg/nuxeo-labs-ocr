@@ -319,7 +319,7 @@ nuxeo.labs.ocr.automatic.enabled=true
 - It uses the default provider and its default languages.
 - The result is stored in the `ocr:results` field, which comes with the `OCR` facet added to the document.
 - Storing the result is not a user change: no new version, `dc:modified` and `dc:lastContributor` are not changed, no audit entry (unless you ask for one, see [Audit Entry](#audit-entry)).
-- When a file is replaced or removed, its previous result is removed in the same save (and the facet with the last result): a stored text never describes an older file.
+- When a file is replaced or removed, its previous result is removed in the same save (and the facet with the last result, unless the `OCR` facet is declared on the document type): a stored text never describes an older file.
 - Proxies and versions are ignored.
 - An OCR failure is logged as a warning and the document is left as it is. When the OCR is interrupted because Nuxeo is stopping, the work is not marked as done: it runs again after the restart.
 

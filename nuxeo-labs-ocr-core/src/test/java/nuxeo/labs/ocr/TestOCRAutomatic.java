@@ -68,6 +68,7 @@ import nuxeo.labs.ocr.automatic.OCRDocumentProcessor;
 @Deploy("nuxeo.labs.ocr.nuxeo-labs-ocr-core.tests:OSGI-INF/test-mock-provider-contrib.xml")
 @Deploy("nuxeo.labs.ocr.nuxeo-labs-ocr-core.tests:OSGI-INF/test-automatic-enabled-contrib.xml")
 @Deploy("nuxeo.labs.ocr.nuxeo-labs-ocr-core.tests:OSGI-INF/test-ocrdone-listener-contrib.xml")
+@Deploy("nuxeo.labs.ocr.nuxeo-labs-ocr-core.tests:OSGI-INF/test-ocr-doctype-contrib.xml")
 @WithFrameworkProperty(name = OCRService.DEFAULT_PROVIDER_PROPERTY, value = MockOCRProvider.NAME)
 public class TestOCRAutomatic {
 
@@ -240,6 +241,21 @@ public class TestOCRAutomatic {
 
         assertFalse(doc.hasFacet(OCRConstants.FACET_OCR));
         assertEquals(1, MockOCRProvider.CALLS.get());
+    }
+
+    @Test
+    public void testLastResultRemovedWithFacetOnTheType() throws Exception {
+        DocumentModel doc = session.createDocumentModel("/", "scan", "OCRFile");
+        doc.setPropertyValue("file:content", (Serializable) OCRTestUtils.scannedPdfBlob("ignored"));
+        doc = afterWorks(session.createDocument(doc));
+        assertEquals(1, results(doc).size());
+
+        doc.setPropertyValue("file:content", null);
+        doc = session.saveDocument(doc);
+        // The facet of the type stays, its last result is gone with the save
+        assertTrue(doc.hasFacet(OCRConstants.FACET_OCR));
+        assertTrue(results(doc).isEmpty());
+        assertTrue(results(afterWorks(doc)).isEmpty());
     }
 
     @Test

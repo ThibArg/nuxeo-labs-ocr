@@ -416,7 +416,7 @@ public class OCRDocumentProcessor {
 
     /**
      * Removes the OCR result of the XPath from the document, in memory: the caller saves the document. The facet is
-     * removed with its last result.
+     * removed with its last result, unless it is declared on the document type: the list is then left empty.
      *
      * @return {@code true} if there was a result to remove
      */
@@ -425,10 +425,10 @@ public class OCRDocumentProcessor {
         if (!results.removeIf(result -> xpath.equals(result.get(RESULT_XPATH)))) {
             return false;
         }
+        // Written in any case: removeFacet does nothing for a facet declared on the document type
+        doc.setPropertyValue(PROP_RESULTS, (Serializable) results);
         if (results.isEmpty()) {
             doc.removeFacet(FACET_OCR);
-        } else {
-            doc.setPropertyValue(PROP_RESULTS, (Serializable) results);
         }
         return true;
     }
