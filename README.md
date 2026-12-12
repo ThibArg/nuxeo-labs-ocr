@@ -165,6 +165,7 @@ All the properties are optional, have default values and are set in `nuxeo.conf`
 | `nuxeo.labs.ocr.automatic.enabled` | `false` | OCR documents automatically when their file is created or replaced. Read at startup. See [Automatic OCR](#automatic-ocr), and [which one to use](#automatic-ocr-vs-fulltext). |
 | `nuxeo.labs.ocr.automatic.pictures.enabled` | `false` | With the automatic OCR, OCR the Picture documents from one of their views. Read at startup. See [Picture Documents](#picture-documents). |
 | `nuxeo.labs.ocr.automatic.threads` | `2` | Number of automatic OCRs running at the same time, per Nuxeo node. Read at startup. |
+| `nuxeo.labs.ocr.text.max.chars` | `1000000` | Maximum number of characters of the text stored on a document by the automatic OCR and `OCR.ProcessDocuments`, per file. A longer text is cut and flagged `truncated`. 0 means no limit. |
 | `nuxeo.labs.ocr.audit.enabled` | `false` | Add an entry to the audit each time OCR results are stored on a document, and offer the event in the audit filter of Web UI. Read at startup. See [Audit Entry](#audit-entry). |
 | `nuxeo.labs.ocr.fulltext.enabled` | `false` | OCR scanned PDFs and images for the fulltext index. See [Fulltext Indexing of Scans](#fulltext-indexing-of-scans), and [which one to use](#automatic-ocr-vs-fulltext). |
 | `nuxeo.labs.ocr.fulltext.max.pages` | `30` | With the fulltext option, maximum number of pages OCRed per file, from the first one. 0 leaves `nuxeo.labs.ocr.tesseract.max.pages`. |
@@ -332,6 +333,7 @@ nuxeo.labs.ocr.automatic.enabled=true
 | `date` | date | When the OCR was done. |
 | `digest` | string | Digest of the file that was OCRed. |
 | `text` | string | The text. |
+| `truncated` | boolean | `true` when `text` is not the text of the whole file: pages beyond `nuxeo.labs.ocr.tesseract.max.pages` were not OCRed, or the text was cut to `nuxeo.labs.ocr.text.max.chars`. |
 
 For example, when `file:content` is the only configured field, the text of the main file is at the XPath `ocr:results/0/text`.
 
@@ -415,7 +417,7 @@ Each `ocrDone` event then adds an entry to the audit of the document:
 | --- | --- |
 | Event | `ocrDone` |
 | User | `system`: the OCR runs in the background, not as the user who added the file. Adding the file is audited under that user's name, as usual. |
-| Comment | What was OCRed and how, for example `OCR text stored: file:content (tesseract, eng+fra, 3 page(s))`, or `file:content (view OriginalJpeg, tesseract, eng+fra, 1 page(s))` for a [Picture](#picture-documents) |
+| Comment | What was OCRed and how, for example `OCR text stored: file:content (tesseract, eng+fra, 3 page(s))`, or `file:content (view OriginalJpeg, tesseract, eng+fra, 1 page(s))` for a [Picture](#picture-documents). It ends with `, truncated)` when the stored text is not the whole text. |
 
 - Nothing else changes: still no new version, `dc:modified` and `dc:lastContributor` are not changed, and there is no `documentModified` entry.
 - Only stored results are audited: a failed or skipped OCR fires no event and leaves no entry.
@@ -469,7 +471,7 @@ For a [Picture](#picture-documents) OCRed from its views, the flag only applies 
 ### Limits
 
 * The default provider and its default languages are always used: there is no language per document.
-* The whole text is stored on the document, without size limit. `nuxeo.labs.ocr.tesseract.max.pages` is the way to bound it.
+* The text stored on the document is limited to `nuxeo.labs.ocr.text.max.chars` characters per file (one million by default, about 300 pages), and the OCR to `nuxeo.labs.ocr.tesseract.max.pages` pages. On MongoDB a document cannot exceed 16 MB, and a character takes 1 to 3 bytes: keep this limit, times the number of files OCRed per document, well below. Raising it or setting it to 0 makes the save of the result fail on large scans.
 * The mime type is the one stored with the file: a PDF uploaded with a wrong mime type is not handled.
 
 ## Fulltext Indexing of Scans

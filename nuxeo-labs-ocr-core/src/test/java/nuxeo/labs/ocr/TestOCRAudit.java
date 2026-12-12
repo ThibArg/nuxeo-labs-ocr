@@ -62,6 +62,20 @@ public class TestOCRAudit extends AbstractTestOCRAudit {
     }
 
     @Test
+    public void testTruncatedIsInTheComment() throws Exception {
+        MockOCRProvider.truncated = true;
+        try {
+            DocumentModel doc = createOCRedDocument();
+
+            var entries = getEntries(doc, OCRConstants.EVENT_OCR_DONE);
+            assertEquals("OCR text stored: file:content (mock, mocklang, 1 page(s), truncated)",
+                    entries.get(0).getComment());
+        } finally {
+            MockOCRProvider.truncated = false;
+        }
+    }
+
+    @Test
     public void testSaveOfTheResultsStaysSilent() throws Exception {
         DocumentModel doc = createOCRedDocument();
 

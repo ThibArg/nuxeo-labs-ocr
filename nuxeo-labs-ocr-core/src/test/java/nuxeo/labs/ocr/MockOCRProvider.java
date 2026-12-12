@@ -49,6 +49,9 @@ public class MockOCRProvider implements OCRProvider {
     // Makes the results truncated, as when a provider stops before the end of a document. Reset it after use
     public static volatile boolean truncated;
 
+    // When set, the text of the results. Reset it after use
+    public static volatile String fixedText;
+
     protected String text;
 
     @Override
@@ -83,6 +86,7 @@ public class MockOCRProvider implements OCRProvider {
         CALLS.incrementAndGet();
         String languages = options.languages() == null ? DEFAULT_LANGUAGES : options.languages();
         Blob pdf = options.searchablePdf() ? Blobs.createBlob(PDF_CONTENT, "application/pdf") : null;
-        return new OCRResult(NAME, languages, text + " " + languages, pdf, 1, 0, truncated);
+        String result = fixedText == null ? text + " " + languages : fixedText;
+        return new OCRResult(NAME, languages, result, pdf, 1, 0, truncated);
     }
 }

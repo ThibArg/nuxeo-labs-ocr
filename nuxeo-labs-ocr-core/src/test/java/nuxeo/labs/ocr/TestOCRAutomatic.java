@@ -34,6 +34,7 @@ import java.util.Map;
 
 import jakarta.inject.Inject;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -90,6 +91,12 @@ public class TestOCRAutomatic {
         OCRDoneTestListener.EVENTS.clear();
     }
 
+    @After
+    public void tearDown() {
+        MockOCRProvider.truncated = false;
+        MockOCRProvider.fixedText = null;
+    }
+
     protected DocumentModel createFile(String name, Blob blob) {
         DocumentModel doc = session.createDocumentModel("/", name, "File");
         doc.setPropertyValue("dc:title", name);
@@ -126,6 +133,7 @@ public class TestOCRAutomatic {
         assertEquals(MockOCRProvider.DEFAULT_LANGUAGES, result.get(OCRConstants.RESULT_LANGUAGES));
         assertEquals(OCR_TEXT, result.get(OCRConstants.RESULT_TEXT));
         assertEquals(1L, result.get(OCRConstants.RESULT_PAGE_COUNT));
+        assertEquals(Boolean.FALSE, result.get(OCRConstants.RESULT_TRUNCATED));
         assertNotNull(result.get(OCRConstants.RESULT_DATE));
         Blob blob = (Blob) doc.getPropertyValue("file:content");
         assertNotNull(blob.getDigest());
@@ -294,6 +302,37 @@ public class TestOCRAutomatic {
 
         assertFalse(doc.hasFacet(OCRConstants.FACET_OCR));
         assertEquals(0, MockOCRProvider.CALLS.get());
+    }
+
+    @Test
+    @WithFrameworkProperty(name = OCRConstants.TEXT_MAX_CHARS_PROPERTY, value = "9")
+    public void testStoredTextIsCut() throws Exception {
+        DocumentModel doc = afterWorks(createFile("scan", OCRTestUtils.scannedPdfBlob("ignored")));
+
+        Map<String, Serializable> result = results(doc).get(0);
+        assertEquals(OCR_TEXT.substring(0, 9), result.get(OCRConstants.RESULT_TEXT));
+        assertEquals(Boolean.TRUE, result.get(OCRConstants.RESULT_TRUNCATED));
+    }
+
+    @Test
+    @WithFrameworkProperty(name = OCRConstants.TEXT_MAX_CHARS_PROPERTY, value = "0")
+    public void testNoTextLimit() throws Exception {
+        MockOCRProvider.fixedText = "x".repeat(OCRConstants.DEFAULT_TEXT_MAX_CHARS + 1);
+        DocumentModel doc = afterWorks(createFile("scan", OCRTestUtils.scannedPdfBlob("ignored")));
+
+        Map<String, Serializable> result = results(doc).get(0);
+        assertEquals(MockOCRProvider.fixedText, result.get(OCRConstants.RESULT_TEXT));
+        assertEquals(Boolean.FALSE, result.get(OCRConstants.RESULT_TRUNCATED));
+    }
+
+    @Test
+    public void testTruncatedResultIsFlagged() throws Exception {
+        MockOCRProvider.truncated = true;
+        DocumentModel doc = afterWorks(createFile("scan", OCRTestUtils.scannedPdfBlob("ignored")));
+
+        Map<String, Serializable> result = results(doc).get(0);
+        assertEquals(OCR_TEXT, result.get(OCRConstants.RESULT_TEXT));
+        assertEquals(Boolean.TRUE, result.get(OCRConstants.RESULT_TRUNCATED));
     }
 
     @Test

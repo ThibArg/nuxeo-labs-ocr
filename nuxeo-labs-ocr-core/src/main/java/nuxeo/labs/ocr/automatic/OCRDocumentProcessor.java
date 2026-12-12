@@ -19,6 +19,7 @@
  */
 package nuxeo.labs.ocr.automatic;
 
+import static nuxeo.labs.ocr.OCRConstants.DEFAULT_TEXT_MAX_CHARS;
 import static nuxeo.labs.ocr.OCRConstants.DISABLE_OCR_LISTENER;
 import static nuxeo.labs.ocr.OCRConstants.EVENT_OCR_DONE;
 import static nuxeo.labs.ocr.OCRConstants.EVENT_PROP_XPATHS;
@@ -31,8 +32,10 @@ import static nuxeo.labs.ocr.OCRConstants.RESULT_LANGUAGES;
 import static nuxeo.labs.ocr.OCRConstants.RESULT_PAGE_COUNT;
 import static nuxeo.labs.ocr.OCRConstants.RESULT_PROVIDER;
 import static nuxeo.labs.ocr.OCRConstants.RESULT_TEXT;
+import static nuxeo.labs.ocr.OCRConstants.RESULT_TRUNCATED;
 import static nuxeo.labs.ocr.OCRConstants.RESULT_VIEW;
 import static nuxeo.labs.ocr.OCRConstants.RESULT_XPATH;
+import static nuxeo.labs.ocr.OCRConstants.TEXT_MAX_CHARS_PROPERTY;
 import static org.nuxeo.ecm.platform.picture.api.ImagingDocumentConstants.PICTURE_VIEWS_PROPERTY;
 
 import java.io.Serializable;
@@ -262,9 +265,10 @@ public class OCRDocumentProcessor {
                 continue;
             }
             results.removeIf(result -> xpath.equals(result.get(RESULT_XPATH)));
-            results.add(toMap(item));
+            Map<String, Serializable> map = toMap(docId, item);
+            results.add(map);
             stored.add(xpath);
-            comments.add(toComment(item));
+            comments.add(toComment(item, Boolean.TRUE.equals(map.get(RESULT_TRUNCATED))));
         }
         if (stored.isEmpty()) {
             return stored;
@@ -286,17 +290,26 @@ public class OCRDocumentProcessor {
 
     /**
      * @return what was OCRed and how, for example {@code file:content (tesseract, eng+fra, 3 page(s))}, or
-     *         {@code file:content (view OriginalJpeg, tesseract, eng+fra, 1 page(s))} for a Picture
+     *         {@code file:content (view OriginalJpeg, tesseract, eng+fra, 1 page(s), truncated)} for a Picture whose
+     *         stored text is not the whole text
      */
-    protected static String toComment(Done done) {
+    protected static String toComment(Done done, boolean truncated) {
         OCRResult result = done.result();
         String view = done.candidate().view() == null ? "" : "view " + done.candidate().view() + ", ";
-        return "%s (%s%s, %s, %d page(s))".formatted(done.candidate().xpath(), view, result.provider(),
-                result.languages(), result.pageCount());
+        return "%s (%s%s, %s, %d page(s)%s)".formatted(done.candidate().xpath(), view, result.provider(),
+                result.languages(), result.pageCount(), truncated ? ", truncated" : "");
     }
 
-    protected static Map<String, Serializable> toMap(Done done) {
+    protected static Map<String, Serializable> toMap(String docId, Done done) {
         OCRResult result = done.result();
+        String text = result.text();
+        int maxChars = textMaxChars();
+        String storedText = cut(text, maxChars);
+        boolean cut = text != null && storedText.length() < text.length();
+        if (cut) {
+            log.info("Document {}, {}: OCR text of {} characters cut to {} ({})", docId, done.candidate().xpath(),
+                    text.length(), storedText.length(), TEXT_MAX_CHARS_PROPERTY);
+        }
         var map = new HashMap<String, Serializable>();
         map.put(RESULT_XPATH, done.candidate().xpath());
         map.put(RESULT_VIEW, done.candidate().view());
@@ -306,8 +319,34 @@ public class OCRDocumentProcessor {
         map.put(RESULT_DURATION_MS, result.durationMs());
         map.put(RESULT_DATE, Calendar.getInstance());
         map.put(RESULT_DIGEST, done.candidate().digest());
-        map.put(RESULT_TEXT, result.text());
+        map.put(RESULT_TEXT, storedText);
+        map.put(RESULT_TRUNCATED, result.truncated() || cut);
         return map;
+    }
+
+    /**
+     * @return the first {@code maxChars} characters of the text, one less when the last one would be the first half
+     *         of a surrogate pair; the text itself when it is not longer or when {@code maxChars} is 0 or less
+     */
+    protected static String cut(String text, int maxChars) {
+        if (text == null || maxChars <= 0 || text.length() <= maxChars) {
+            return text;
+        }
+        int end = Character.isHighSurrogate(text.charAt(maxChars - 1)) ? maxChars - 1 : maxChars;
+        return text.substring(0, end);
+    }
+
+    protected static int textMaxChars() {
+        String raw = Framework.getProperty(TEXT_MAX_CHARS_PROPERTY);
+        if (StringUtils.isBlank(raw)) {
+            return DEFAULT_TEXT_MAX_CHARS;
+        }
+        try {
+            return Integer.parseInt(raw.strip());
+        } catch (NumberFormatException e) {
+            log.warn("Invalid value for {}: {}, using {}", TEXT_MAX_CHARS_PROPERTY, raw, DEFAULT_TEXT_MAX_CHARS);
+            return DEFAULT_TEXT_MAX_CHARS;
+        }
     }
 
     /**

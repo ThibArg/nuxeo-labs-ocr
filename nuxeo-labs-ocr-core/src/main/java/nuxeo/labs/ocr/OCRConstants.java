@@ -53,6 +53,20 @@ public class OCRConstants {
 
     public static final String RESULT_TEXT = "text";
 
+    /**
+     * {@code true} when {@link #RESULT_TEXT} is not the text of the whole blob: the provider stopped before the end
+     * (page limit), or the text was cut to {@link #TEXT_MAX_CHARS_PROPERTY}.
+     */
+    public static final String RESULT_TRUNCATED = "truncated";
+
+    /**
+     * nuxeo.conf property: maximum number of characters of the text stored in {@link #PROP_RESULTS}, 0 for no limit.
+     * Read at each store.
+     */
+    public static final String TEXT_MAX_CHARS_PROPERTY = "nuxeo.labs.ocr.text.max.chars";
+
+    public static final int DEFAULT_TEXT_MAX_CHARS = 1_000_000;
+
     /** Event fired after the OCR results were saved on a document. */
     public static final String EVENT_OCR_DONE = "ocrDone";
 

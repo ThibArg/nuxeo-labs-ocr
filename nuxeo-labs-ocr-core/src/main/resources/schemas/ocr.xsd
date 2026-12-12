@@ -39,6 +39,11 @@
       <!-- Digest of the OCRed blob: tells which content the text belongs to -->
       <xs:element name="digest" type="xs:string" />
       <xs:element name="text" type="nxs:clob" />
+      <!--
+        True when the text is not that of the whole blob: pages not OCRed (page limit of the provider), or text cut
+        to nuxeo.labs.ocr.text.max.chars.
+      -->
+      <xs:element name="truncated" type="xs:boolean" />
     </xs:sequence>
   </xs:complexType>
 
