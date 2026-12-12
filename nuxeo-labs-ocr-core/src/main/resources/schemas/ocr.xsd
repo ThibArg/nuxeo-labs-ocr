@@ -7,6 +7,16 @@
   xmlns:xs="http://www.w3.org/2001/XMLSchema"
   xmlns:nxs="http://www.nuxeo.org/ecm/schemas/ocr/">
 
+  <!--
+    Large text, as in the platform's note.xsd. Without a length, VCS uses NVARCHAR2(2000) on Oracle and
+    NVARCHAR(4000) on SQL Server, too small for an OCR text.
+  -->
+  <xs:simpleType name="clob">
+    <xs:restriction base="xs:string">
+      <xs:maxLength value="999999999" />
+    </xs:restriction>
+  </xs:simpleType>
+
   <xs:element name="results" type="nxs:results" />
 
   <xs:complexType name="results">
@@ -28,7 +38,7 @@
       <xs:element name="date" type="xs:date" />
       <!-- Digest of the OCRed blob: tells which content the text belongs to -->
       <xs:element name="digest" type="xs:string" />
-      <xs:element name="text" type="xs:string" />
+      <xs:element name="text" type="nxs:clob" />
     </xs:sequence>
   </xs:complexType>
 
