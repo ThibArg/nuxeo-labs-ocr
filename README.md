@@ -319,7 +319,7 @@ nuxeo.labs.ocr.automatic.enabled=true
 - It uses the default provider and its default languages.
 - The result is stored in the `ocr:results` field, which comes with the `OCR` facet added to the document.
 - Storing the result is not a user change: no new version, `dc:modified` and `dc:lastContributor` are not changed, no audit entry (unless you ask for one, see [Audit Entry](#audit-entry)).
-- When a file is replaced or removed, its previous result is removed in the same save (and the facet with the last result, unless the `OCR` facet is declared on the document type): a stored text never describes an older file.
+- When a file is replaced or removed, its previous result is removed in the same save (and the facet with the last result, unless the `OCR` facet is declared on the document type): a stored text never describes an older file. This is done by the automatic OCR only: see the exceptions in [Limits](#limits).
 - Proxies and versions are ignored.
 - An OCR failure is logged as a warning and the document is left as it is. When the OCR is interrupted because Nuxeo is stopping, the work is not marked as done: it runs again after the restart.
 
@@ -447,7 +447,7 @@ The event is translated in English and French:
 
 ### OCR Existing Documents
 
-The `OCR.ProcessDocuments` operation asynchronously OCRs the documents found by a query, using the same configuration (mime types, fields, document types and facets). It works whether or not `enabled` is `true`, and is reserved to administrators.
+The `OCR.ProcessDocuments` operation asynchronously OCRs the documents found by a query, using the same configuration (mime types, fields, document types and facets). It works whether or not `enabled` is `true`, and is reserved to administrators. When `enabled` is `false`, nothing removes these results when a file is replaced or removed later: see [Limits](#limits).
 
 | Parameter | Description |
 | --- | --- |
@@ -473,11 +473,23 @@ session.saveDocument(doc);
 
 For a [Picture](#picture-documents) OCRed from its views, the flag only applies to the save: the OCR started once the views are computed still runs.
 
+The flag also skips the removal of the previous result. When the save replaces or removes an OCRed file, remove its result yourself before the save, or the text of the previous file stays on the document:
+
+```java
+OCRDocumentProcessor.removeResult(doc, "file:content");
+```
+
 ### Limits
 
 * The default provider and its default languages are always used: there is no language per document.
 * The text stored on the document is limited to `nuxeo.labs.ocr.text.max.chars` characters per file (one million by default, about 300 pages), and the OCR to `nuxeo.labs.ocr.tesseract.max.pages` pages. On MongoDB a document cannot exceed 16 MB, and a character takes 1 to 3 bytes: keep this limit, times the number of files OCRed per document, well below. Raising it or setting it to 0 makes the save of the result fail on large scans.
 * The mime type is the one stored with the file: a PDF uploaded with a wrong mime type is not handled.
+* Only the automatic OCR removes the result of a replaced or removed file. The previous text stays in `ocr:results`, and the document can still be found by its words, when:
+  * `enabled` is `false`: results stored by `OCR.ProcessDocuments`, or before the automatic OCR was switched off;
+  * the save sets `DISABLE_OCR_LISTENER` (see [above](#skipping-the-automatic-ocr-for-one-save));
+  * the document no longer matches the configuration (document type, facet), or the field was removed from it.
+
+  Running `OCR.ProcessDocuments` again replaces the text of a file replaced by another one it can OCR. It never removes the result of a removed file, nor of a file it does not OCR (mime type not configured, PDF that has text, document that no longer matches).
 
 ## Fulltext Indexing of Scans
 
