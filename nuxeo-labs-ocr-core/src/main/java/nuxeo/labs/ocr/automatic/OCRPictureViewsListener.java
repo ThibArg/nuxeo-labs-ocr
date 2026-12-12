@@ -57,7 +57,7 @@ public class OCRPictureViewsListener implements EventListener {
         }
         DocumentModel doc = ctx.getSourceDocument();
         if (doc == null || doc.isProxy() || doc.isVersion() || !config.isPictureHandled(doc)
-                || !config.acceptsDocType(doc.getType())) {
+                || !config.accepts(doc)) {
             return;
         }
         log.debug("Scheduling the OCR of the views of document {}", doc::getId);

@@ -158,7 +158,7 @@ public final class OCRDocumentProcessor {
     protected static List<Candidate> findCandidates(CoreSession session, String docId, List<String> xpaths,
             OCRAutomaticConfiguration config, boolean force) {
         DocumentModel doc = getDocument(session, docId);
-        if (doc == null || !config.acceptsDocType(doc.getType())) {
+        if (doc == null || !config.accepts(doc)) {
             return List.of();
         }
         List<String> paths = xpaths == null || xpaths.isEmpty() ? config.xpathsFor(doc) : xpaths;

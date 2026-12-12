@@ -50,6 +50,7 @@
             <xpath>file:content</xpath>
             <xpath>myschema:scan</xpath>
             <doc-type>File</doc-type>
+            <facet>MyFacet</facet>
           </automatic>
         </extension>
       </code>
@@ -57,7 +58,9 @@
       enabled: false when omitted.
       mime-type: the blobs to OCR. application/pdf when there is none.
       xpath: where the blobs are. file:content when there is none. No wildcard.
-      doc-type: the document types to OCR (exact names). All the types when there is none.
+      doc-type: the document types to OCR (exact names).
+      facet: the facets of the documents to OCR. A document is OCRed when its type is listed or it has one of the
+      facets. All the documents when there is no doc-type and no facet.
     </documentation>
     <object class="nuxeo.labs.ocr.automatic.OCRAutomaticDescriptor" />
   </extension-point>

@@ -65,7 +65,7 @@ public class OCRAutomaticListener implements EventListener {
             return;
         }
         DocumentModel doc = ctx.getSourceDocument();
-        if (doc.isProxy() || doc.isVersion() || !config.acceptsDocType(doc.getType())) {
+        if (doc.isProxy() || doc.isVersion() || !config.accepts(doc)) {
             return;
         }
         if (Boolean.TRUE.equals(ctx.getProperty(OCRConstants.DISABLE_OCR_LISTENER))) {

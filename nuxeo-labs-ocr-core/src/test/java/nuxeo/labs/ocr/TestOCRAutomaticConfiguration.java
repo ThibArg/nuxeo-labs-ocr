@@ -44,7 +44,7 @@ import nuxeo.labs.ocr.automatic.OCRAutomaticConfiguration;
 
 /**
  * Tests the {@code automatic} extension point: the default contribution of the plugin (off), and the document type
- * filter. The contributions that enable the automatic OCR are deployed per test.
+ * and facet filters. The contributions that enable the automatic OCR are deployed per test.
  */
 @RunWith(FeaturesRunner.class)
 @Features(CoreFeature.class)
@@ -68,7 +68,14 @@ public class TestOCRAutomaticConfiguration {
     }
 
     protected DocumentModel createScan() throws Exception {
-        DocumentModel doc = session.createDocumentModel("/", "scan", "File");
+        return createScan("scan", null);
+    }
+
+    protected DocumentModel createScan(String name, String facet) throws Exception {
+        DocumentModel doc = session.createDocumentModel("/", name, "File");
+        if (facet != null) {
+            doc.addFacet(facet);
+        }
         doc.setPropertyValue("file:content", (Serializable) OCRTestUtils.scannedPdfBlob("ignored"));
         doc = session.createDocument(doc);
         txFeature.nextTransaction();
@@ -82,6 +89,7 @@ public class TestOCRAutomaticConfiguration {
         assertEquals(List.of("application/pdf"), config.mimeTypes());
         assertEquals(List.of("file:content"), config.xpaths());
         assertTrue(config.docTypes().isEmpty());
+        assertTrue(config.facets().isEmpty());
         assertFalse(config.picturesEnabled());
         assertEquals(List.of("OriginalJpeg", "FullHD"), config.pictureViews());
 
@@ -126,5 +134,38 @@ public class TestOCRAutomaticConfiguration {
         DocumentModel doc = createScan();
         assertFalse(doc.hasFacet(OCRConstants.FACET_OCR));
         assertEquals(0, MockOCRProvider.CALLS.get());
+    }
+
+    @Test
+    @Deploy("nuxeo.labs.ocr.nuxeo-labs-ocr-core.tests:OSGI-INF/test-automatic-facet-contrib.xml")
+    public void testFacet() throws Exception {
+        OCRAutomaticConfiguration config = ocrService.getAutomaticConfiguration();
+        assertEquals(List.of("OCRTestFacet"), config.facets());
+        assertTrue(config.docTypes().isEmpty());
+
+        DocumentModel withFacet = createScan("withFacet", "OCRTestFacet");
+        assertTrue(withFacet.hasFacet(OCRConstants.FACET_OCR));
+        assertEquals(1, MockOCRProvider.CALLS.get());
+
+        DocumentModel withoutFacet = createScan("withoutFacet", null);
+        assertFalse(withoutFacet.hasFacet(OCRConstants.FACET_OCR));
+        assertEquals(1, MockOCRProvider.CALLS.get());
+    }
+
+    @Test
+    @Deploy("nuxeo.labs.ocr.nuxeo-labs-ocr-core.tests:OSGI-INF/test-automatic-doctype-facet-contrib.xml")
+    public void testDocumentTypeOrFacet() throws Exception {
+        OCRAutomaticConfiguration config = ocrService.getAutomaticConfiguration();
+        assertEquals(List.of("Note"), config.docTypes());
+        assertEquals(List.of("OCRTestFacet"), config.facets());
+
+        // Not a Note, but it has the facet
+        DocumentModel withFacet = createScan("withFacet", "OCRTestFacet");
+        assertTrue(withFacet.hasFacet(OCRConstants.FACET_OCR));
+        assertEquals(1, MockOCRProvider.CALLS.get());
+
+        DocumentModel withoutFacet = createScan("withoutFacet", null);
+        assertFalse(withoutFacet.hasFacet(OCRConstants.FACET_OCR));
+        assertEquals(1, MockOCRProvider.CALLS.get());
     }
 }

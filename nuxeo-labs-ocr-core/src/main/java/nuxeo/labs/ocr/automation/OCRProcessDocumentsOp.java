@@ -40,7 +40,7 @@ import nuxeo.labs.ocr.automatic.OCRBulkAction;
  *
  * @since 2025.1
  */
-@Operation(id = OCRProcessDocumentsOp.ID, category = Constants.CAT_CONVERSION, label = "OCR: Process Documents", description = "Schedules the OCR of the documents returned by the NXQL query, as the automatic OCR does for new content: same mime types, XPaths and document types (the 'automatic' configuration, whether it is enabled or not), default provider, results stored in ocr:results. Blobs already OCRed are skipped unless force is true. Reserved to administrators. Returns a JSON blob with the commandId of the bulk command, which is completed when the OCRs are scheduled; the ocrDone event tells when a document is done.")
+@Operation(id = OCRProcessDocumentsOp.ID, category = Constants.CAT_CONVERSION, label = "OCR: Process Documents", description = "Schedules the OCR of the documents returned by the NXQL query, as the automatic OCR does for new content: same mime types, XPaths, document types and facets (the 'automatic' configuration, whether it is enabled or not), default provider, results stored in ocr:results. Blobs already OCRed are skipped unless force is true. Reserved to administrators. Returns a JSON blob with the commandId of the bulk command, which is completed when the OCRs are scheduled; the ocrDone event tells when a document is done.")
 public class OCRProcessDocumentsOp {
 
     public static final String ID = "OCR.ProcessDocuments";

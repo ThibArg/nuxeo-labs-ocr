@@ -34,14 +34,16 @@ import org.nuxeo.ecm.platform.picture.api.ImagingDocumentConstants;
  *            explicitly, does not depend on it
  * @param mimeTypes the mime types of the blobs to OCR. Never empty
  * @param xpaths the properties holding the blobs to OCR. Never empty
- * @param docTypes the document types to OCR. Empty means all the types
+ * @param docTypes the document types to OCR (exact names)
+ * @param facets the facets of the documents to OCR. A document is OCRed when its type is in {@code docTypes} or it
+ *            has one of these facets. Both empty means all the documents
  * @param picturesEnabled whether the main file of a Picture document is OCRed from one of its views, once Nuxeo has
  *            computed them, instead of from the original file
  * @param pictureViews the titles of the Picture views to OCR, by order of preference. Never empty
  * @since 2025.1
  */
 public record OCRAutomaticConfiguration(boolean enabled, List<String> mimeTypes, List<String> xpaths,
-        List<String> docTypes, boolean picturesEnabled, List<String> pictureViews) {
+        List<String> docTypes, List<String> facets, boolean picturesEnabled, List<String> pictureViews) {
 
     public static final String DEFAULT_MIME_TYPE = MimetypeRegistry.PDF_MIMETYPE;
 
@@ -54,7 +56,7 @@ public record OCRAutomaticConfiguration(boolean enabled, List<String> mimeTypes,
 
     /** Used when there is no contribution at all. */
     public static final OCRAutomaticConfiguration DISABLED = new OCRAutomaticConfiguration(false, List.of(),
-            List.of(), List.of(), false, List.of());
+            List.of(), List.of(), List.of(), false, List.of());
 
     public OCRAutomaticConfiguration {
         mimeTypes = clean(mimeTypes);
@@ -66,6 +68,7 @@ public record OCRAutomaticConfiguration(boolean enabled, List<String> mimeTypes,
             xpaths = List.of(DEFAULT_XPATH);
         }
         docTypes = clean(docTypes);
+        facets = clean(facets);
         pictureViews = clean(pictureViews);
         if (pictureViews.isEmpty()) {
             pictureViews = DEFAULT_PICTURE_VIEWS;
@@ -77,16 +80,23 @@ public record OCRAutomaticConfiguration(boolean enabled, List<String> mimeTypes,
             return DISABLED;
         }
         return new OCRAutomaticConfiguration(descriptor.isEnabled(), descriptor.getMimeTypes(),
-                descriptor.getXpaths(), descriptor.getDocTypes(), descriptor.isPicturesEnabled(),
-                descriptor.getPictureViews());
+                descriptor.getXpaths(), descriptor.getDocTypes(), descriptor.getFacets(),
+                descriptor.isPicturesEnabled(), descriptor.getPictureViews());
     }
 
     public boolean acceptsMimeType(String mimeType) {
         return mimeType != null && mimeTypes.contains(mimeType);
     }
 
-    public boolean acceptsDocType(String docType) {
-        return docTypes.isEmpty() || docTypes.contains(docType);
+    /**
+     * @return {@code true} if the document type is configured or the document has one of the configured facets,
+     *         or when neither is configured
+     */
+    public boolean accepts(DocumentModel doc) {
+        if (docTypes.isEmpty() && facets.isEmpty()) {
+            return true;
+        }
+        return docTypes.contains(doc.getType()) || facets.stream().anyMatch(doc::hasFacet);
     }
 
     /**
