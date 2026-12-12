@@ -148,6 +148,12 @@ public class OCRTestUtils {
         }
     }
 
+    public static int pdfPageCount(Blob pdf) throws IOException {
+        try (var doc = Loader.loadPDF(pdf.getByteArray())) {
+            return doc.getNumberOfPages();
+        }
+    }
+
     protected static Blob toBlob(PDDocument doc, String filename) throws IOException {
         var out = new ByteArrayOutputStream();
         doc.save(out);

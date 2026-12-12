@@ -19,7 +19,7 @@ Java package: `nuxeo.labs.ocr`. Core bundle SymbolicName: `nuxeo.labs.ocr.nuxeo-
 | --- | --- |
 | `ocr-core-types-contrib.xml` | Schema `ocr` (`schemas/ocr.xsd`) and facet `OCR` |
 | `ocr-service.xml` | `OCRService` (`OCRServiceImpl`) and its extension points: `provider` (`OCRProviderDescriptor`) and `automatic` (`OCRAutomaticDescriptor`) |
-| `ocr-tesseract-contrib.xml` | Registers `TesseractOCRProvider`, its four `CommandLineExecutor` commands and the `OMP_THREAD_LIMIT` environment |
+| `ocr-tesseract-contrib.xml` | Registers `TesseractOCRProvider`, its seven `CommandLineExecutor` commands and the `OMP_THREAD_LIMIT` environment |
 | `ocr-operations-contrib.xml` | `OCR.ExtractText`, `OCR.ToSearchablePDF`, `OCR.GetInfo`, `OCR.ProcessDocuments` |
 | `ocr-fulltext-contrib.xml` | `ocrFulltext` converter (`OCRFulltextConverter`) |
 | `ocr-automatic-contrib.xml` | Default `automatic` contribution, `OCRAutomaticListener`, `OCRPictureViewsListener`, work queue `ocr` |
@@ -41,15 +41,18 @@ Java package: `nuxeo.labs.ocr`. Core bundle SymbolicName: `nuxeo.labs.ocr.nuxeo-
 
 - **No Tesseract in the Marketplace package, by design.** A package is installed as the `nuxeo` user (uid 900) and cannot install system packages. Tesseract is installed by the user's Dockerfile (snippet in the README). Do not try to bundle binaries or JNI bindings (Tess4J, Bytedeco): running OCR inside the JVM was evaluated and rejected (a native crash takes Nuxeo down, no way to kill a runaway OCR).
 - **Target is Tesseract 4.1.1**, the version packaged for Oracle Linux 9, the base of the Nuxeo 2025 image. Local dev machines usually have 5.x. Only use CLI features present in both. Output formats are selected with the trailing config names (`txt`, `pdf`), which work in both.
-- Pipeline: a PDF goes through `pdftoppm` and a TIFF through ImageMagick `magick` (`ocr-tiff-split`), one image per page; a PNG, JPEG or BMP is used as is → a text file listing the images → one `tesseract` run. No Python, no other tool: only what the Nuxeo image has (it ships ImageMagick 7), plus Tesseract.
+- Pipeline: count the pages (`ocr-pdfinfo` for a PDF, `ocr-tiff-pages` for a TIFF, 1 otherwise), then **one chunk of `chunk.pages` pages at a time**, up to `max.pages` (default 200, 0 = no limit), each in its own folder deleted after it: a PDF goes through `pdftoppm -f -l` and a TIFF through ImageMagick `magick` (`ocr-tiff-split`, frame range `[a-b]`), one image per page; a PNG, JPEG or BMP is used as is → a text file listing the images → one `tesseract` run. The texts are appended; the searchable PDFs of the chunks are merged with `ocr-pdfunite` (a single chunk is used as is). No Python, no other tool: only what the Nuxeo image has (poppler-utils, ImageMagick 7), plus Tesseract.
+- Chunks bound the disk used by page images (RES-02 of the review). Do not go back to rasterizing the whole document at once.
+- `OCRResult.truncated` is set when pages were left: `max.pages` reached, or a chunk failed after the first one (WARN, the text of the previous chunks is kept). A failure of the first chunk, or of any chunk when a searchable PDF is requested, is thrown: never return a PDF with missing pages.
 - A TIFF is split because Tesseract reads only the first page of a TIFF named in a list. `magick` gets `tiff:` before the input path, so that it reads nothing but a TIFF.
-- pdftoppm and magick write PNG for text-only OCR and JPEG when a searchable PDF is requested (Tesseract embeds JPEG as is; PNG pages make a huge PDF). For pdftoppm, `-l 0` means "up to the last page": that is how `max.pages=0` means no limit. For magick, `max.pages` is a frame range appended to the input path (`[0-N]`), empty for no limit.
+- pdftoppm and magick write PNG for text-only OCR and JPEG when a searchable PDF is requested (Tesseract embeds JPEG as is; PNG pages make a huge PDF). `-gray` was tried: pdftoppm still writes RGB PNG files, no gain.
+- pdftoppm exits with an error when the page range is past the end: the page count comes first, the ranges never exceed it. `magick identify -format %n` prints the count once per frame: the first line is used.
 - Commands go through `CommandLineExecutorService`, never `ProcessBuilder`: this gives the kill-on-timeout and lets an administrator override a command by XML. The variable part of the Tesseract arguments is one **list** parameter (`#{options}`), which the executor expands to several arguments, each passed as is (no shell).
 - **The content of an image is checked against its type before any command runs** (`SIGNATURES`, the first bytes), and **Tesseract always reads a list file written by the provider**, never the caller's file. Tesseract reads a file it does not recognize as an image as a list of image paths: a text file declared as an image made it OCR any image of the server. Keep both protections and their tests (`testTextDeclaredAsImageIsRejected`, `testCallerFileIsNeverReadAsAList`).
 - **Languages are validated before any command runs** (`LANGUAGE_PATTERN`, then against `--list-langs`). The value comes from callers, ends up as a command argument and names a file: do not relax the pattern, and keep the test `testMalformedLanguagesAreRejected`.
 - Configuration is read from nuxeo.conf with `Framework.getProperty` at each call (property names are the `PROP_` constants). Exceptions: `timeout` and `threads` are expanded in the XML when the component is loaded.
 - Tesseract separates pages with a form feed; it is replaced by a line break because a form feed is not a valid XML character.
-- The work folder (`nxocr-*` under the Nuxeo temp folder) is always deleted. The searchable PDF is moved out of it first, to a temp file tracked by Nuxeo.
+- The work folder (`nxocr-*` under the Nuxeo temp folder) is always deleted, and each chunk folder (`chunk-N`) right after its chunk. The searchable PDF is moved out of the work folder first, to a temp file tracked by Nuxeo.
 
 ### Fulltext converter
 
@@ -120,7 +123,7 @@ The `ocrDone` row:
 | `TestOCRService` | No | Provider registry, default provider, disabling a provider |
 | `TestOCROperations` | No | The three operations, against `MockOCRProvider` |
 | `TestOCRFulltextConverter` | No (needs `pdftotext` for the PDF cases) | Enabled/disabled paths, through `any2text`; `ocrFulltext` wins over the `pdf2text` of `nuxeo-platform-convert` |
-| `TestTesseractOCRProvider` | Yes (and ImageMagick for the TIFF cases) | The real pipeline: image, PDF, multi-page TIFF, searchable PDF, languages, limits; content check and list file; one end-to-end automatic OCR |
+| `TestTesseractOCRProvider` | Yes (and ImageMagick for the TIFF cases) | The real pipeline: image, PDF, multi-page TIFF, searchable PDF, languages, limits, chunks (order, merged PDF, failed chunk); content check and list file; one end-to-end automatic OCR |
 | `TestOCRAutomatic` | No (needs `pdftotext` for the text PDF case) | Listener, work and processor, against `MockOCRProvider`: what is OCRed, what is not, silent save, replaced and removed blobs, `ocrDone` |
 | `TestOCRAutomaticConfiguration` | No | Disabled by default, contribution replacing the default one, document type and facet filters (OR), Picture defaults |
 | `TestOCRAutomaticPictures` | No | Picture documents, against `MockOCRProvider`: not OCRed at upload, view chosen after `pictureViewsGenerationDone` (OriginalJpeg, FullHD, configured), placeholders and unreadable views skipped, recompute, file replaced, existing Pictures, feature off |

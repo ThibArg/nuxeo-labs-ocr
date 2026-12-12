@@ -30,12 +30,22 @@ import org.nuxeo.ecm.core.api.Blob;
  * @param searchablePdf the searchable PDF, or {@code null} when it was not requested
  * @param pageCount the number of pages processed
  * @param durationMs the duration of the OCR, in milliseconds
+ * @param truncated {@code true} when the provider stopped before the end of the document (a page or time limit, or a
+ *            failure after the first pages): the text and the searchable PDF hold only the pages processed
  * @since 2025.1
  */
 public record OCRResult(String provider, String languages, String text, Blob searchablePdf, int pageCount,
-        long durationMs) {
+        long durationMs, boolean truncated) {
 
     public OCRResult {
         text = text == null ? "" : text;
+    }
+
+    /**
+     * Result of a whole document.
+     */
+    public OCRResult(String provider, String languages, String text, Blob searchablePdf, int pageCount,
+            long durationMs) {
+        this(provider, languages, text, searchablePdf, pageCount, durationMs, false);
     }
 }

@@ -32,6 +32,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -60,8 +61,10 @@ import nuxeo.labs.ocr.OCRResult;
  * <p>
  * The content of an image must match its type. A PDF is first rasterized, one image per page, with {@code pdftoppm}
  * (poppler-utils, part of the Nuxeo Docker image), and a TIFF is split, one image per page, with ImageMagick (also part
- * of the image). Tesseract always reads a list of images written by this provider, never the caller's file itself, and
- * produces a single text (and, on request, a single searchable PDF).
+ * of the image). Tesseract always reads a list of images written by this provider, never the caller's file itself.
+ * <p>
+ * The pages are processed by chunks of {@link #PROP_CHUNK_PAGES} pages, up to {@link #PROP_MAX_PAGES}: the texts of
+ * the chunks are appended, and their searchable PDFs, on request, are merged with {@code pdfunite} (poppler-utils).
  * <p>
  * The commands are declared in {@code OSGI-INF/ocr-tesseract-contrib.xml} and can be overridden there. The
  * configuration is read from nuxeo.conf at each call, see the {@code PROP_} constants.
@@ -95,6 +98,13 @@ public class TesseractOCRProvider implements OCRProvider {
     /** Maximum number of PDF or TIFF pages to OCR, 0 for no limit. */
     public static final String PROP_MAX_PAGES = "nuxeo.labs.ocr.tesseract.max.pages";
 
+    public static final int DEFAULT_MAX_PAGES = 200;
+
+    /** Number of pages rasterized and OCRed at a time: the disk space used is bounded by this number of pages. */
+    public static final String PROP_CHUNK_PAGES = "nuxeo.labs.ocr.tesseract.chunk.pages";
+
+    public static final int DEFAULT_CHUNK_PAGES = 10;
+
     /** Names of the provider-specific parameters accepted in {@link OCROptions#parameters()}. */
     public static final String PARAM_DPI = "dpi";
 
@@ -108,7 +118,19 @@ public class TesseractOCRProvider implements OCRProvider {
 
     public static final String CMD_TIFF_SPLIT = "ocr-tiff-split";
 
+    public static final String CMD_PDFINFO = "ocr-pdfinfo";
+
+    public static final String CMD_TIFF_PAGES = "ocr-tiff-pages";
+
+    public static final String CMD_PDFUNITE = "ocr-pdfunite";
+
     protected static final String TIFF_MIMETYPE = "image/tiff";
+
+    // Line of the pdfinfo output giving the number of pages
+    protected static final Pattern PDFINFO_PAGES = Pattern.compile("Pages:\\s+(\\d{1,9})\\s*");
+
+    // ImageMagick prints the number of pages once per page
+    protected static final Pattern TIFF_PAGES = Pattern.compile("\\s*(\\d{1,9})\\s*");
 
     // Mime type -> file extension given to the source file
     protected static final Map<String, String> SUPPORTED = Map.of(MimetypeRegistry.PDF_MIMETYPE, "pdf", "image/png",
@@ -174,6 +196,16 @@ public class TesseractOCRProvider implements OCRProvider {
                      .toList();
     }
 
+    /**
+     * What an OCR call works on, shared by all its chunks.
+     *
+     * @param input the source file
+     * @param workDir the work folder of the call, deleted at the end
+     */
+    protected record Job(Path input, String mimeType, String languages, int dpi, int psm, boolean searchablePdf,
+            Path workDir) {
+    }
+
     @Override
     public OCRResult ocr(Blob blob, OCROptions options) {
         long start = System.currentTimeMillis();
@@ -182,30 +214,45 @@ public class TesseractOCRProvider implements OCRProvider {
         String languages = resolveLanguages(options.languages());
         int dpi = intSetting(options, PARAM_DPI, PROP_DPI, DEFAULT_DPI, 72, 600);
         int psm = intSetting(options, PARAM_PSM, PROP_PSM, DEFAULT_PSM, 0, 13);
+        int chunkPages = chunkPages();
 
         Path workDir = null;
         try (var source = blob.getCloseableFile("." + SUPPORTED.get(mimeType))) {
             workDir = Files.createTempDirectory(Environment.getDefault().getTemp().toPath(), "nxocr-");
-            Path input = source.getFile().toPath();
-            List<Path> pages = switch (mimeType) {
-                case MimetypeRegistry.PDF_MIMETYPE -> rasterize(input, workDir, dpi, options.searchablePdf());
-                // Tesseract reads only the first page of a TIFF named in a list
-                case TIFF_MIMETYPE -> splitTiff(input, workDir, options.searchablePdf());
-                default -> List.of(input);
-            };
-            // Tesseract reads the listed images as a single multi-page document. It always gets a list written here:
-            // the caller's bytes are never read as a list
-            Path list = writeImageList(pages, workDir);
-            Path outputBase = workDir.resolve("result");
-            runTesseract(list, outputBase, languages, psm, options.searchablePdf());
+            var job = new Job(source.getFile().toPath(), mimeType, languages, dpi, psm, options.searchablePdf(),
+                    workDir);
+            int total = countPages(job);
+            int maxPages = maxPages();
+            int toProcess = maxPages > 0 ? Math.min(total, maxPages) : total;
 
-            Path textFile = workDir.resolve("result.txt");
-            // Tesseract separates the pages with a form feed, which is not a valid XML character
-            String text = Files.exists(textFile)
-                    ? Files.readString(textFile, StandardCharsets.UTF_8).replace('\f', '\n').strip()
-                    : "";
-            Blob pdf = options.searchablePdf() ? toPdfBlob(workDir.resolve("result.pdf"), blob) : null;
-            return new OCRResult(NAME, languages, text, pdf, pages.size(), System.currentTimeMillis() - start);
+            /*
+             * The pages are rasterized and OCRed by chunks: the work folder never holds more than one chunk of page
+             * images. The text of each chunk is appended, the searchable PDF of each chunk is kept aside and the
+             * parts are merged at the end.
+             */
+            var text = new StringBuilder();
+            var parts = new ArrayList<Path>();
+            int done = 0;
+            while (done < toProcess) {
+                int last = Math.min(toProcess, done + chunkPages);
+                try {
+                    text.append(ocrChunk(job, done + 1, last, parts));
+                } catch (NuxeoException | IOException e) {
+                    // The text of the pages already OCRed is kept, flagged as truncated. A searchable PDF must not
+                    // miss pages in the middle of the document: it fails
+                    if (done == 0 || job.searchablePdf()) {
+                        throw e;
+                    }
+                    log.warn("OCR stopped after page {} of {} for the blob: {}", done, total, blob.getFilename(), e);
+                    break;
+                }
+                done = last;
+            }
+            // Tesseract ends each page with a form feed, which is not a valid XML character
+            String result = text.toString().replace('\f', '\n').strip();
+            Blob pdf = job.searchablePdf() ? mergeParts(parts, job, blob) : null;
+            return new OCRResult(NAME, languages, result, pdf, done, System.currentTimeMillis() - start,
+                    done < total);
         } catch (IOException e) {
             throw new NuxeoException("OCR failed for blob: " + blob.getFilename(), e);
         } finally {
@@ -216,51 +263,136 @@ public class TesseractOCRProvider implements OCRProvider {
     }
 
     /**
-     * Converts the PDF to one image per page.
+     * @return the number of pages of the source: from pdfinfo for a PDF, from ImageMagick for a TIFF, 1 otherwise
+     */
+    protected int countPages(Job job) {
+        String command;
+        Pattern pattern;
+        switch (job.mimeType()) {
+            case MimetypeRegistry.PDF_MIMETYPE -> {
+                command = CMD_PDFINFO;
+                pattern = PDFINFO_PAGES;
+            }
+            case TIFF_MIMETYPE -> {
+                command = CMD_TIFF_PAGES;
+                pattern = TIFF_PAGES;
+            }
+            default -> {
+                return 1;
+            }
+        }
+        var params = new CmdParameters();
+        params.addNamedParameter("inputFilePath", job.input().toString());
+        List<String> output = exec(command, params).getOutput();
+        int pages = output.stream()
+                          .map(pattern::matcher)
+                          .filter(Matcher::matches)
+                          .findFirst()
+                          .map(m -> Integer.parseInt(m.group(1)))
+                          .orElse(0);
+        if (pages <= 0) {
+            log.debug("Output of {}: {}", command, output);
+            throw new NuxeoException("Cannot read the number of pages of the file, command: " + command);
+        }
+        return pages;
+    }
+
+    /**
+     * OCRs the pages {@code first} to {@code last} (1-based, inclusive) in a folder of their own, deleted at the end.
+     * When a searchable PDF is requested, the PDF of these pages is moved to the work folder and added to
+     * {@code parts}.
+     *
+     * @return the text of Tesseract, each page followed by a form feed
+     */
+    protected String ocrChunk(Job job, int first, int last, List<Path> parts) throws IOException {
+        Path chunkDir = Files.createDirectory(job.workDir().resolve("chunk-" + first));
+        try {
+            List<Path> pages = switch (job.mimeType()) {
+                case MimetypeRegistry.PDF_MIMETYPE -> rasterize(job, chunkDir, first, last);
+                // Tesseract reads only the first page of a TIFF named in a list
+                case TIFF_MIMETYPE -> splitTiff(job, chunkDir, first, last);
+                default -> List.of(job.input());
+            };
+            // Tesseract reads the listed images as a single multi-page document. It always gets a list written here:
+            // the caller's bytes are never read as a list
+            Path list = writeImageList(pages, chunkDir);
+            runTesseract(list, chunkDir.resolve("result"), job.languages(), job.psm(), job.searchablePdf());
+            if (job.searchablePdf()) {
+                Path pdf = chunkDir.resolve("result.pdf");
+                if (!Files.exists(pdf)) {
+                    throw new NuxeoException("Tesseract did not produce the searchable PDF");
+                }
+                parts.add(Files.move(pdf, job.workDir().resolve("part-%06d.pdf".formatted(first))));
+            }
+            Path textFile = chunkDir.resolve("result.txt");
+            String text = Files.exists(textFile) ? Files.readString(textFile, StandardCharsets.UTF_8) : "";
+            // Keeps the last page of this chunk apart from the first page of the next one
+            return text.endsWith("\f") ? text : text + "\f";
+        } finally {
+            FileUtils.deleteQuietly(chunkDir.toFile());
+        }
+    }
+
+    /**
+     * Converts the pages {@code first} to {@code last} of the PDF to one image per page.
      *
      * @return the images, in page order
      */
-    protected List<Path> rasterize(Path pdf, Path workDir, int dpi, boolean forPdfOutput) throws IOException {
-        int maxPages = maxPages();
-        // Tesseract embeds JPEG as is in its PDF output, where PNG pages would make a huge file
-        String format = forPdfOutput ? "jpeg" : "png";
+    protected List<Path> rasterize(Job job, Path dir, int first, int last) throws IOException {
         var params = new CmdParameters();
-        params.addNamedParameter("dpi", String.valueOf(dpi));
-        // For pdftoppm, a last page of 0 means "up to the end"
-        params.addNamedParameter("lastPage", String.valueOf(maxPages));
-        params.addNamedParameter("imageFormat", format);
-        params.addNamedParameter("inputFilePath", pdf.toString());
-        params.addNamedParameter("outputPrefix", workDir.resolve("page").toString());
+        params.addNamedParameter("dpi", String.valueOf(job.dpi()));
+        params.addNamedParameter("firstPage", String.valueOf(first));
+        params.addNamedParameter("lastPage", String.valueOf(last));
+        // Tesseract embeds JPEG as is in its PDF output, where PNG pages would make a huge file
+        params.addNamedParameter("imageFormat", job.searchablePdf() ? "jpeg" : "png");
+        params.addNamedParameter("inputFilePath", job.input().toString());
+        params.addNamedParameter("outputPrefix", dir.resolve("page").toString());
         exec(CMD_PDFTOPPM, params);
         // pdftoppm zero-pads the page numbers to a common width: the name order is the page order
-        return listPages(workDir, "PDF");
+        return listPages(dir, "PDF");
     }
 
     /**
-     * Splits the TIFF into one image per page, with ImageMagick.
+     * Splits the pages {@code first} to {@code last} of the TIFF into one image per page, with ImageMagick.
      *
      * @return the images, in page order
      */
-    protected List<Path> splitTiff(Path tiff, Path workDir, boolean forPdfOutput) throws IOException {
-        int maxPages = maxPages();
+    protected List<Path> splitTiff(Job job, Path dir, int first, int last) throws IOException {
         // Same formats as for a PDF, see rasterize
-        String extension = forPdfOutput ? "jpg" : "png";
+        String extension = job.searchablePdf() ? "jpg" : "png";
         var params = new CmdParameters();
-        params.addNamedParameter("tempDir", workDir.toString());
-        params.addNamedParameter("inputFilePath", tiff.toString());
-        // ImageMagick frame range, appended to the input path. Empty for all the pages
-        params.addNamedParameter("pages", maxPages > 0 ? "[0-" + (maxPages - 1) + "]" : "");
-        params.addNamedParameter("outputPattern", workDir.resolve("page-%06d." + extension).toString());
+        params.addNamedParameter("tempDir", dir.toString());
+        params.addNamedParameter("inputFilePath", job.input().toString());
+        // ImageMagick frame range (0-based), appended to the input path
+        params.addNamedParameter("pages", "[" + (first - 1) + "-" + (last - 1) + "]");
+        params.addNamedParameter("outputPattern", dir.resolve("page-%06d." + extension).toString());
         exec(CMD_TIFF_SPLIT, params);
-        return listPages(workDir, "TIFF");
+        return listPages(dir, "TIFF");
     }
 
     /**
-     * @return the page images written to the work folder, sorted by name
+     * @return the searchable PDF: the single part as is, or all the parts merged with pdfunite
      */
-    protected List<Path> listPages(Path workDir, String type) throws IOException {
+    protected Blob mergeParts(List<Path> parts, Job job, Blob source) throws IOException {
+        Path pdf;
+        if (parts.size() == 1) {
+            pdf = parts.get(0);
+        } else {
+            pdf = job.workDir().resolve("result.pdf");
+            var params = new CmdParameters();
+            params.addNamedParameter("inputFiles", parts.stream().map(Path::toString).toList());
+            params.addNamedParameter("outputFilePath", pdf.toString());
+            exec(CMD_PDFUNITE, params);
+        }
+        return toPdfBlob(pdf, source);
+    }
+
+    /**
+     * @return the page images written to the folder, sorted by name
+     */
+    protected List<Path> listPages(Path dir, String type) throws IOException {
         List<Path> pages;
-        try (Stream<Path> files = Files.list(workDir)) {
+        try (Stream<Path> files = Files.list(dir)) {
             pages = files.filter(p -> p.getFileName().toString().startsWith("page-"))
                          .sorted(Comparator.comparing(p -> p.getFileName().toString()))
                          .toList();
@@ -274,12 +406,12 @@ public class TesseractOCRProvider implements OCRProvider {
     /**
      * Writes the text file, one path per line, that Tesseract reads as a single multi-page document.
      */
-    protected Path writeImageList(List<Path> images, Path workDir) throws IOException {
+    protected Path writeImageList(List<Path> images, Path dir) throws IOException {
         List<String> lines = images.stream().map(Path::toString).toList();
         if (lines.stream().anyMatch(line -> line.indexOf('\n') >= 0 || line.indexOf('\r') >= 0)) {
             throw new NuxeoException("Cannot OCR a file whose path holds a line break: " + lines);
         }
-        Path list = workDir.resolve("pages.txt");
+        Path list = dir.resolve("pages.txt");
         Files.write(list, lines, StandardCharsets.UTF_8);
         return list;
     }
@@ -429,7 +561,11 @@ public class TesseractOCRProvider implements OCRProvider {
     }
 
     protected int maxPages() {
-        return Math.max(0, intProperty(PROP_MAX_PAGES, 0));
+        return Math.max(0, intProperty(PROP_MAX_PAGES, DEFAULT_MAX_PAGES));
+    }
+
+    protected int chunkPages() {
+        return Math.max(1, intProperty(PROP_CHUNK_PAGES, DEFAULT_CHUNK_PAGES));
     }
 
     protected int intProperty(String property, int defaultValue) {

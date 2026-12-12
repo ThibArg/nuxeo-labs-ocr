@@ -46,6 +46,9 @@ public class MockOCRProvider implements OCRProvider {
     // Number of OCRs run, for the tests to check that an OCR happened or was skipped
     public static final AtomicInteger CALLS = new AtomicInteger();
 
+    // Makes the results truncated, as when a provider stops before the end of a document. Reset it after use
+    public static volatile boolean truncated;
+
     protected String text;
 
     @Override
@@ -80,6 +83,6 @@ public class MockOCRProvider implements OCRProvider {
         CALLS.incrementAndGet();
         String languages = options.languages() == null ? DEFAULT_LANGUAGES : options.languages();
         Blob pdf = options.searchablePdf() ? Blobs.createBlob(PDF_CONTENT, "application/pdf") : null;
-        return new OCRResult(NAME, languages, text + " " + languages, pdf, 1, 0);
+        return new OCRResult(NAME, languages, text + " " + languages, pdf, 1, 0, truncated);
     }
 }

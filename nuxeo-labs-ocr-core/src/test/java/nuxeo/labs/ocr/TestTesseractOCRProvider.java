@@ -20,6 +20,7 @@
 package nuxeo.labs.ocr;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
@@ -33,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import jakarta.inject.Inject;
 
@@ -68,6 +70,8 @@ public class TestTesseractOCRProvider {
 
     protected static final String TEXT_2 = "Second page content";
 
+    protected static final String TEXT_3 = "Third page closing";
+
     @Inject
     protected OCRService ocrService;
 
@@ -89,15 +93,20 @@ public class TestTesseractOCRProvider {
 
     protected void assumeTesseract() {
         assumeTrue("tesseract is not installed", provider.isAvailable());
-        assumeTrue("pdftoppm is not installed",
-                commandLineService.getCommandAvailability(TesseractOCRProvider.CMD_PDFTOPPM).isAvailable());
+        for (String command : new String[] { TesseractOCRProvider.CMD_PDFTOPPM, TesseractOCRProvider.CMD_PDFINFO,
+                TesseractOCRProvider.CMD_PDFUNITE }) {
+            assumeTrue(command + " is not installed",
+                    commandLineService.getCommandAvailability(command).isAvailable());
+        }
         assumeTrue("The eng language is not installed", provider.getAvailableLanguages().contains("eng"));
     }
 
     protected void assumeTiffSplit() {
         assumeTesseract();
         assumeTrue("ImageMagick (magick) is not installed",
-                commandLineService.getCommandAvailability(TesseractOCRProvider.CMD_TIFF_SPLIT).isAvailable());
+                commandLineService.getCommandAvailability(TesseractOCRProvider.CMD_TIFF_SPLIT).isAvailable()
+                        && commandLineService.getCommandAvailability(TesseractOCRProvider.CMD_TIFF_PAGES)
+                                             .isAvailable());
     }
 
     /**
@@ -138,6 +147,7 @@ public class TestTesseractOCRProvider {
         assumeTesseract();
         OCRResult result = provider.ocr(OCRTestUtils.scannedPdfBlob(TEXT_1, TEXT_2), OCROptions.text("eng"));
         assertEquals(2, result.pageCount());
+        assertFalse(result.truncated());
         assertTrue(result.text(), result.text().contains(TEXT_1));
         assertTrue(result.text(), result.text().contains(TEXT_2));
         // Pages are in order, and separated by line breaks rather than form feeds
@@ -151,6 +161,7 @@ public class TestTesseractOCRProvider {
         assumeTesseract();
         OCRResult result = provider.ocr(OCRTestUtils.scannedPdfBlob(TEXT_1, TEXT_2), OCROptions.text("eng"));
         assertEquals(1, result.pageCount());
+        assertTrue(result.truncated());
         assertTrue(result.text(), result.text().contains(TEXT_1));
         assertEquals(-1, result.text().indexOf(TEXT_2));
     }
@@ -199,8 +210,69 @@ public class TestTesseractOCRProvider {
         assumeTiffSplit();
         OCRResult result = provider.ocr(OCRTestUtils.tiffBlob(TEXT_1, TEXT_2), OCROptions.text("eng"));
         assertEquals(1, result.pageCount());
+        assertTrue(result.truncated());
         assertTrue(result.text(), result.text().contains(TEXT_1));
         assertEquals(-1, result.text().indexOf(TEXT_2));
+    }
+
+    @Test
+    @WithFrameworkProperty(name = TesseractOCRProvider.PROP_CHUNK_PAGES, value = "1")
+    public void testChunks() throws Exception {
+        assumeTesseract();
+        // One page per chunk: three texts appended, three searchable PDFs merged
+        OCRResult result = provider.ocr(OCRTestUtils.scannedPdfBlob(TEXT_1, TEXT_2, TEXT_3),
+                OCROptions.searchablePdf("eng"));
+        assertEquals(3, result.pageCount());
+        assertFalse(result.truncated());
+        String text = result.text();
+        assertTrue(text, text.indexOf(TEXT_1) >= 0 && text.indexOf(TEXT_1) < text.indexOf(TEXT_2)
+                && text.indexOf(TEXT_2) < text.indexOf(TEXT_3));
+        assertEquals(-1, text.indexOf('\f'));
+        assertEquals(3, OCRTestUtils.pdfPageCount(result.searchablePdf()));
+        String pdfText = OCRTestUtils.pdfText(result.searchablePdf());
+        assertTrue(pdfText, pdfText.indexOf(TEXT_1) >= 0 && pdfText.indexOf(TEXT_1) < pdfText.indexOf(TEXT_2)
+                && pdfText.indexOf(TEXT_2) < pdfText.indexOf(TEXT_3));
+    }
+
+    @Test
+    @WithFrameworkProperty(name = TesseractOCRProvider.PROP_CHUNK_PAGES, value = "2")
+    public void testChunksTiff() throws Exception {
+        assumeTiffSplit();
+        // Two chunks: pages 1-2, then page 3
+        OCRResult result = provider.ocr(OCRTestUtils.tiffBlob(TEXT_1, TEXT_2, TEXT_3), OCROptions.text("eng"));
+        assertEquals(3, result.pageCount());
+        assertFalse(result.truncated());
+        String text = result.text();
+        assertTrue(text, text.indexOf(TEXT_1) >= 0 && text.indexOf(TEXT_1) < text.indexOf(TEXT_2)
+                && text.indexOf(TEXT_2) < text.indexOf(TEXT_3));
+    }
+
+    @Test
+    @WithFrameworkProperty(name = TesseractOCRProvider.PROP_CHUNK_PAGES, value = "1")
+    public void testFailedChunkKeepsPreviousPages() throws Exception {
+        assumeTesseract();
+        var runs = new AtomicInteger();
+        var failing = new TesseractOCRProvider() {
+            @Override
+            protected void runTesseract(Path input, Path outputBase, String languages, int psm,
+                    boolean searchablePdf) {
+                if (runs.incrementAndGet() == 2) {
+                    throw new NuxeoException("Second chunk failed");
+                }
+                super.runTesseract(input, outputBase, languages, psm, searchablePdf);
+            }
+        };
+        OCRResult result = failing.ocr(OCRTestUtils.scannedPdfBlob(TEXT_1, TEXT_2), OCROptions.text("eng"));
+        assertEquals(1, result.pageCount());
+        assertTrue(result.truncated());
+        assertTrue(result.text(), result.text().contains(TEXT_1));
+        assertEquals(-1, result.text().indexOf(TEXT_2));
+
+        // A searchable PDF missing pages is not returned
+        runs.set(0);
+        Blob blob = OCRTestUtils.scannedPdfBlob(TEXT_1, TEXT_2);
+        var e = assertThrows(NuxeoException.class, () -> failing.ocr(blob, OCROptions.searchablePdf("eng")));
+        assertEquals("Second chunk failed", e.getMessage());
     }
 
     @Test

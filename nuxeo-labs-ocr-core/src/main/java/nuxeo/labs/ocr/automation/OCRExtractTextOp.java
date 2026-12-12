@@ -38,7 +38,7 @@ import nuxeo.labs.ocr.OCRService;
  *
  * @since 2025.1
  */
-@Operation(id = OCRExtractTextOp.ID, category = Constants.CAT_CONVERSION, label = "OCR: Extract Text", description = "Runs an OCR on the input blob (or on the blob of the input document, at xpath) and returns the result as a blob. With format=json (default), the blob is a JSON object with the fields provider, languages, pageCount, durationMs and text. With format=text, it is the plain text. provider is the name of the OCR provider (the default one if empty). languages depends on the provider; for Tesseract, join the codes with + (eng+fra). When empty, the provider uses its default. parameters holds provider-specific values (Tesseract: dpi, psm).")
+@Operation(id = OCRExtractTextOp.ID, category = Constants.CAT_CONVERSION, label = "OCR: Extract Text", description = "Runs an OCR on the input blob (or on the blob of the input document, at xpath) and returns the result as a blob. With format=json (default), the blob is a JSON object with the fields provider, languages, pageCount, truncated (true when the provider stopped before the end of the document), durationMs and text. With format=text, it is the plain text. provider is the name of the OCR provider (the default one if empty). languages depends on the provider; for Tesseract, join the codes with + (eng+fra). When empty, the provider uses its default. parameters holds provider-specific values (Tesseract: dpi, psm).")
 public class OCRExtractTextOp {
 
     public static final String ID = "OCR.ExtractText";
@@ -80,6 +80,7 @@ public class OCRExtractTextOp {
         json.put("provider", result.provider());
         json.put("languages", result.languages());
         json.put("pageCount", result.pageCount());
+        json.put("truncated", result.truncated());
         json.put("durationMs", result.durationMs());
         json.put("text", result.text());
         return OCROperationHelper.jsonBlob(json);

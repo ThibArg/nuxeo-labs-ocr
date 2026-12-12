@@ -104,11 +104,23 @@ public class TestOCROperations {
         assertEquals(MockOCRProvider.NAME, json.get("provider").asText());
         assertEquals("otherlang", json.get("languages").asText());
         assertEquals(1, json.get("pageCount").asInt());
+        assertFalse(json.get("truncated").asBoolean());
         assertEquals("mock text otherlang", json.get("text").asText());
         assertTrue(json.has("durationMs"));
         // The provider-specific parameters reached the provider, and no PDF was asked
         assertEquals("6", MockOCRProvider.lastOptions.parameters().get("psm"));
         assertFalse(MockOCRProvider.lastOptions.searchablePdf());
+    }
+
+    @Test
+    public void testExtractTextTruncated() throws Exception {
+        MockOCRProvider.truncated = true;
+        try {
+            JsonNode json = MAPPER.readTree(run(OCRExtractTextOp.ID, pdf(), mockParams()).getString());
+            assertTrue(json.get("truncated").asBoolean());
+        } finally {
+            MockOCRProvider.truncated = false;
+        }
     }
 
     @Test

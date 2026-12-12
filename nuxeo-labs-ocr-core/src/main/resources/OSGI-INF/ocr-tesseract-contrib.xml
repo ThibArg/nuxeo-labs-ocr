@@ -33,21 +33,51 @@
       <installationDirective>Tesseract must be installed in the Nuxeo Docker image, see the README of nuxeo-labs-ocr.</installationDirective>
     </command>
 
+    <!--
+      Converts the pages #{firstPage} to #{lastPage} of a PDF to images. #{imageFormat} is png or jpeg.
+    -->
     <command name="ocr-pdftoppm" enabled="true">
       <commandLine>pdftoppm</commandLine>
-      <parameterString>-r #{dpi} -f 1 -l #{lastPage} -#{imageFormat} #{inputFilePath} #{outputPrefix}</parameterString>
+      <parameterString>-r #{dpi} -f #{firstPage} -l #{lastPage} -#{imageFormat} #{inputFilePath} #{outputPrefix}</parameterString>
       <testParameterString>-v</testParameterString>
       <timeout>${nuxeo.labs.ocr.tesseract.timeout:=1800s}</timeout>
       <installationDirective>pdftoppm (poppler-utils) must be installed, it is part of the Nuxeo Docker image.</installationDirective>
     </command>
 
+    <!-- Prints the information of a PDF, among which its number of pages -->
+    <command name="ocr-pdfinfo" enabled="true">
+      <commandLine>pdfinfo</commandLine>
+      <parameterString>#{inputFilePath}</parameterString>
+      <testParameterString>-v</testParameterString>
+      <timeout>${nuxeo.labs.ocr.tesseract.timeout:=1800s}</timeout>
+      <installationDirective>pdfinfo (poppler-utils) must be installed, it is part of the Nuxeo Docker image.</installationDirective>
+    </command>
+
+    <!-- Merges the searchable PDFs of the chunks. #{inputFiles} is a list -->
+    <command name="ocr-pdfunite" enabled="true">
+      <commandLine>pdfunite</commandLine>
+      <parameterString>#{inputFiles} #{outputFilePath}</parameterString>
+      <testParameterString>-v</testParameterString>
+      <timeout>${nuxeo.labs.ocr.tesseract.timeout:=1800s}</timeout>
+      <installationDirective>pdfunite (poppler-utils) must be installed, it is part of the Nuxeo Docker image.</installationDirective>
+    </command>
+
     <!--
       Splits a TIFF into one image per page. The tiff: prefix makes ImageMagick read the file as a TIFF only.
-      #{pages} is a frame range ([0-9]) appended to the input path, or empty for all the pages.
+      #{pages} is a frame range ([0-9], 0-based) appended to the input path.
     -->
     <command name="ocr-tiff-split" enabled="true">
       <commandLine>magick</commandLine>
       <parameterString>-define registry:temporary-path=#{tempDir} -quiet tiff:#{inputFilePath}#{pages} #{outputPattern}</parameterString>
+      <testParameterString>-version</testParameterString>
+      <timeout>${nuxeo.labs.ocr.tesseract.timeout:=1800s}</timeout>
+      <installationDirective>ImageMagick 7 (magick) must be installed, it is part of the Nuxeo Docker image.</installationDirective>
+    </command>
+
+    <!-- Prints the number of pages of a TIFF, once per page. -ping: the pixels are not read -->
+    <command name="ocr-tiff-pages" enabled="true">
+      <commandLine>magick</commandLine>
+      <parameterString>identify -ping -quiet -format %n\n tiff:#{inputFilePath}</parameterString>
       <testParameterString>-version</testParameterString>
       <timeout>${nuxeo.labs.ocr.tesseract.timeout:=1800s}</timeout>
       <installationDirective>ImageMagick 7 (magick) must be installed, it is part of the Nuxeo Docker image.</installationDirective>
