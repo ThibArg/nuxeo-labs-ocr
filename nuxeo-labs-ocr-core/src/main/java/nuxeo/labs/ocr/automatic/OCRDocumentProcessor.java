@@ -87,7 +87,7 @@ import nuxeo.labs.ocr.OCRService;
  *
  * @since 2025.1
  */
-public final class OCRDocumentProcessor {
+public class OCRDocumentProcessor {
 
     private static final Logger log = LogManager.getLogger(OCRDocumentProcessor.class);
 

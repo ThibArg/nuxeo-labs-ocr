@@ -38,7 +38,7 @@ import nuxeo.labs.ocr.OCROptions;
  *
  * @since 2025.1
  */
-public final class OCROperationHelper {
+public class OCROperationHelper {
 
     public static final String DEFAULT_XPATH = "file:content";
 

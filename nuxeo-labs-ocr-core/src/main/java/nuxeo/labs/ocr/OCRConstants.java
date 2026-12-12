@@ -24,7 +24,7 @@ package nuxeo.labs.ocr;
  *
  * @since 2025.1
  */
-public final class OCRConstants {
+public class OCRConstants {
 
     /** Facet added to a document when an OCR result is stored on it. */
     public static final String FACET_OCR = "OCR";

@@ -44,11 +44,13 @@ import org.nuxeo.ecm.core.api.Blobs;
  * Builds the test files at run time (an image of a text, a scanned PDF, a PDF with a text layer), so that the
  * repository holds no binary.
  */
-public final class OCRTestUtils {
+public class OCRTestUtils {
 
     static {
         // No window, no Dock icon when AWT renders the test images
         System.setProperty("java.awt.headless", "true");
+        // The ImageIO cache file would go to the java.io.tmpdir of the JVM start, not to the Nuxeo temp folder
+        ImageIO.setUseCache(false);
     }
 
     private OCRTestUtils() {

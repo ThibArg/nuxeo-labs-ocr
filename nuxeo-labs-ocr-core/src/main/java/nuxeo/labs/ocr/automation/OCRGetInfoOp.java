@@ -21,6 +21,7 @@ package nuxeo.labs.ocr.automation;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.nuxeo.ecm.automation.core.Constants;
@@ -55,7 +56,7 @@ public class OCRGetInfoOp {
             info.put("name", name);
             info.put("available", available);
             info.put("defaultLanguages", provider.getDefaultLanguages());
-            info.put("availableLanguages", available ? provider.getAvailableLanguages() : new ArrayList<String>());
+            info.put("availableLanguages", available ? provider.getAvailableLanguages() : List.of());
             info.put("supportedMimeTypes", provider.getSupportedMimeTypes());
             providers.add(info);
         }
