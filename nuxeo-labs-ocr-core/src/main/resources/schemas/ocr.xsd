@@ -19,6 +19,8 @@
     <xs:sequence>
       <!-- Where the OCRed blob is in the document, e.g. file:content -->
       <xs:element name="xpath" type="xs:string" />
+      <!-- For a Picture: the view OCRed instead of the original file (OriginalJpeg, FullHD, ...). Empty otherwise -->
+      <xs:element name="view" type="xs:string" />
       <xs:element name="provider" type="xs:string" />
       <xs:element name="languages" type="xs:string" />
       <xs:element name="pageCount" type="xs:long" />

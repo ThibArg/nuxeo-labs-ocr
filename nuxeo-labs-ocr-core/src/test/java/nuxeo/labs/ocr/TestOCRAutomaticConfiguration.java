@@ -82,6 +82,8 @@ public class TestOCRAutomaticConfiguration {
         assertEquals(List.of("application/pdf"), config.mimeTypes());
         assertEquals(List.of("file:content"), config.xpaths());
         assertTrue(config.docTypes().isEmpty());
+        assertFalse(config.picturesEnabled());
+        assertEquals(List.of("OriginalJpeg", "FullHD"), config.pictureViews());
 
         DocumentModel doc = createScan();
         assertFalse(doc.hasFacet(OCRConstants.FACET_OCR));
@@ -95,6 +97,9 @@ public class TestOCRAutomaticConfiguration {
         assertTrue(config.enabled());
         assertEquals(List.of("application/pdf", "image/png"), config.mimeTypes());
         assertEquals(List.of("file:content", "files:files/0/file"), config.xpaths());
+        // No <pictures> element: Picture documents are not handled, the views get their default value
+        assertFalse(config.picturesEnabled());
+        assertEquals(List.of("OriginalJpeg", "FullHD"), config.pictureViews());
     }
 
     @Test

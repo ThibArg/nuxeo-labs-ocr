@@ -19,10 +19,13 @@
  */
 package nuxeo.labs.ocr.automatic;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.apache.commons.lang3.StringUtils;
+import org.nuxeo.ecm.core.api.DocumentModel;
 import org.nuxeo.ecm.platform.mimetype.interfaces.MimetypeRegistry;
+import org.nuxeo.ecm.platform.picture.api.ImagingDocumentConstants;
 
 /**
  * The effective configuration of the automatic OCR, with the defaults applied.
@@ -32,18 +35,26 @@ import org.nuxeo.ecm.platform.mimetype.interfaces.MimetypeRegistry;
  * @param mimeTypes the mime types of the blobs to OCR. Never empty
  * @param xpaths the properties holding the blobs to OCR. Never empty
  * @param docTypes the document types to OCR. Empty means all the types
+ * @param picturesEnabled whether the main file of a Picture document is OCRed from one of its views, once Nuxeo has
+ *            computed them, instead of from the original file
+ * @param pictureViews the titles of the Picture views to OCR, by order of preference. Never empty
  * @since 2025.1
  */
 public record OCRAutomaticConfiguration(boolean enabled, List<String> mimeTypes, List<String> xpaths,
-        List<String> docTypes) {
+        List<String> docTypes, boolean picturesEnabled, List<String> pictureViews) {
 
     public static final String DEFAULT_MIME_TYPE = MimetypeRegistry.PDF_MIMETYPE;
 
     public static final String DEFAULT_XPATH = "file:content";
 
+    /** The blob of a Picture document whose views Nuxeo computes. */
+    public static final String PICTURE_XPATH = "file:content";
+
+    public static final List<String> DEFAULT_PICTURE_VIEWS = List.of("OriginalJpeg", "FullHD");
+
     /** Used when there is no contribution at all. */
     public static final OCRAutomaticConfiguration DISABLED = new OCRAutomaticConfiguration(false, List.of(),
-            List.of(), List.of());
+            List.of(), List.of(), false, List.of());
 
     public OCRAutomaticConfiguration {
         mimeTypes = clean(mimeTypes);
@@ -55,6 +66,10 @@ public record OCRAutomaticConfiguration(boolean enabled, List<String> mimeTypes,
             xpaths = List.of(DEFAULT_XPATH);
         }
         docTypes = clean(docTypes);
+        pictureViews = clean(pictureViews);
+        if (pictureViews.isEmpty()) {
+            pictureViews = DEFAULT_PICTURE_VIEWS;
+        }
     }
 
     public static OCRAutomaticConfiguration of(OCRAutomaticDescriptor descriptor) {
@@ -62,7 +77,8 @@ public record OCRAutomaticConfiguration(boolean enabled, List<String> mimeTypes,
             return DISABLED;
         }
         return new OCRAutomaticConfiguration(descriptor.isEnabled(), descriptor.getMimeTypes(),
-                descriptor.getXpaths(), descriptor.getDocTypes());
+                descriptor.getXpaths(), descriptor.getDocTypes(), descriptor.isPicturesEnabled(),
+                descriptor.getPictureViews());
     }
 
     public boolean acceptsMimeType(String mimeType) {
@@ -71,6 +87,26 @@ public record OCRAutomaticConfiguration(boolean enabled, List<String> mimeTypes,
 
     public boolean acceptsDocType(String docType) {
         return docTypes.isEmpty() || docTypes.contains(docType);
+    }
+
+    /**
+     * @return {@code true} if the main file of the document is OCRed from one of its Picture views
+     */
+    public boolean isPictureHandled(DocumentModel doc) {
+        return picturesEnabled && doc.hasFacet(ImagingDocumentConstants.PICTURE_FACET);
+    }
+
+    /**
+     * @return the properties to look at for the document: the configured ones, plus the main file of a Picture
+     *         document when it is OCRed from its views
+     */
+    public List<String> xpathsFor(DocumentModel doc) {
+        if (!isPictureHandled(doc) || xpaths.contains(PICTURE_XPATH)) {
+            return xpaths;
+        }
+        var all = new ArrayList<>(xpaths);
+        all.add(PICTURE_XPATH);
+        return List.copyOf(all);
     }
 
     protected static List<String> clean(List<String> values) {

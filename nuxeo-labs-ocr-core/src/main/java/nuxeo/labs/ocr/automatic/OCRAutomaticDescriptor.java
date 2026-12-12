@@ -49,6 +49,12 @@ public class OCRAutomaticDescriptor implements Descriptor {
     @XNodeList(value = "doc-type", type = ArrayList.class, componentType = String.class)
     protected List<String> docTypes = new ArrayList<>();
 
+    @XNode("pictures@enabled")
+    protected boolean picturesEnabled;
+
+    @XNodeList(value = "pictures/view", type = ArrayList.class, componentType = String.class)
+    protected List<String> pictureViews = new ArrayList<>();
+
     @Override
     public String getId() {
         return UNIQUE_DESCRIPTOR_ID;
@@ -68,5 +74,13 @@ public class OCRAutomaticDescriptor implements Descriptor {
 
     public List<String> getDocTypes() {
         return docTypes;
+    }
+
+    public boolean isPicturesEnabled() {
+        return picturesEnabled;
+    }
+
+    public List<String> getPictureViews() {
+        return pictureViews;
     }
 }

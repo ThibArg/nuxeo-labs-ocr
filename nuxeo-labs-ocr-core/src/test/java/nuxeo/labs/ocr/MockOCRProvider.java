@@ -40,6 +40,9 @@ public class MockOCRProvider implements OCRProvider {
     // The last options received, for the tests to check what the callers passed
     public static volatile OCROptions lastOptions;
 
+    // The last blob received, for the tests to check which blob was OCRed
+    public static volatile Blob lastBlob;
+
     // Number of OCRs run, for the tests to check that an OCR happened or was skipped
     public static final AtomicInteger CALLS = new AtomicInteger();
 
@@ -67,12 +70,13 @@ public class MockOCRProvider implements OCRProvider {
 
     @Override
     public List<String> getSupportedMimeTypes() {
-        return List.of("application/pdf", "image/png");
+        return List.of("application/pdf", "image/png", "image/jpeg");
     }
 
     @Override
     public OCRResult ocr(Blob blob, OCROptions options) {
         lastOptions = options;
+        lastBlob = blob;
         CALLS.incrementAndGet();
         String languages = options.languages() == null ? DEFAULT_LANGUAGES : options.languages();
         Blob pdf = options.searchablePdf() ? Blobs.createBlob(PDF_CONTENT, "application/pdf") : null;

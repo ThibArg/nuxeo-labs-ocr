@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<component name="nuxeo.labs.ocr.test.automatic.pictures">
+
+  <require>nuxeo.labs.ocr.automatic</require>
+
+  <extension target="nuxeo.labs.ocr.service" point="automatic">
+    <automatic enabled="true">
+      <pictures enabled="true">
+        <view>Medium</view>
+      </pictures>
+    </automatic>
+  </extension>
+
+</component>

@@ -8,20 +8,32 @@
   <!--
     Off unless nuxeo.labs.ocr.automatic.enabled=true in nuxeo.conf. No mime-type and no xpath: the defaults
     apply (application/pdf, file:content), for all the document types.
+    Picture documents: off unless nuxeo.labs.ocr.automatic.pictures.enabled=true. When on, the main file of a
+    Picture is OCRed from the first usable view of the list, once Nuxeo has computed the views.
     To change them, contribute another <automatic> (it replaces this one) from a component that requires
     nuxeo.labs.ocr.automatic.
   -->
   <extension target="nuxeo.labs.ocr.service" point="automatic">
-    <automatic enabled="${nuxeo.labs.ocr.automatic.enabled:=false}" />
+    <automatic enabled="${nuxeo.labs.ocr.automatic.enabled:=false}">
+      <pictures enabled="${nuxeo.labs.ocr.automatic.pictures.enabled:=false}">
+        <view>OriginalJpeg</view>
+        <view>FullHD</view>
+      </pictures>
+    </automatic>
   </extension>
 
-  <!-- ========== Listener ========== -->
+  <!-- ========== Listeners ========== -->
   <!-- Synchronous on purpose, see OCRAutomaticListener. It returns at once when the automatic OCR is off. -->
   <extension target="org.nuxeo.ecm.core.event.EventServiceComponent" point="listener">
     <listener name="ocrAutomaticListener" async="false" postCommit="false"
       class="nuxeo.labs.ocr.automatic.OCRAutomaticListener" priority="200">
       <event>documentCreated</event>
       <event>beforeDocumentModification</event>
+    </listener>
+    <!-- Picture documents: their views are ready. It only schedules the OCR, for after the commit. -->
+    <listener name="ocrPictureViewsListener" async="false" postCommit="false"
+      class="nuxeo.labs.ocr.automatic.OCRPictureViewsListener" priority="200">
+      <event>pictureViewsGenerationDone</event>
     </listener>
   </extension>
 

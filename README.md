@@ -158,6 +158,7 @@ All the properties are optional, have default values and are set in `nuxeo.conf`
 | `nuxeo.labs.ocr.tesseract.timeout` | `1800s` | Time limit of one command (`30m` also works). Read at startup. |
 | `nuxeo.labs.ocr.tesseract.threads` | `1` | Threads used by one Tesseract process. Read at startup. |
 | `nuxeo.labs.ocr.automatic.enabled` | `false` | OCR documents automatically when their file is created or replaced. Read at startup. See [Automatic OCR](#automatic-ocr), and [which one to use](#automatic-ocr-vs-fulltext). |
+| `nuxeo.labs.ocr.automatic.pictures.enabled` | `false` | With the automatic OCR, OCR the Picture documents from one of their views. Read at startup. See [Picture Documents](#picture-documents). |
 | `nuxeo.labs.ocr.automatic.threads` | `2` | Number of automatic OCRs running at the same time, per Nuxeo node. Read at startup. |
 | `nuxeo.labs.ocr.audit.enabled` | `false` | Add an entry to the audit each time OCR results are stored on a document, and offer the event in the audit filter of Web UI. Read at startup. See [Audit Entry](#audit-entry). |
 | `nuxeo.labs.ocr.fulltext.enabled` | `false` | OCR scanned PDFs and images for the fulltext index. See [Fulltext Indexing of Scans](#fulltext-indexing-of-scans), and [which one to use](#automatic-ocr-vs-fulltext). |
@@ -251,6 +252,7 @@ The text is stored in a regular field of the document, `ocr:results/*/text` (fac
 
 - **You can read the text** and use it: display it, fill other fields from it, start your own logic on the `ocrDone` event.
 - You choose the mime types, the fields and the document types to handle. By default: PDF only, in `file:content`.
+- Picture documents can be OCRed from one of their JPEG views instead of their file (optional).
 
 ### Side by Side
 
@@ -261,6 +263,7 @@ The text is stored in a regular field of the document, `ocr:results/*/text` (fac
 | The text is in a field you can read | **No** | **Yes** |
 | Handles | all the file fields, all the document types | the configured mime types, fields and document types |
 | Default mime types | PDF and images | PDF |
+| Picture documents | the file and its views, see [Picture Documents and the Fulltext Option](#picture-documents-and-the-fulltext-option) | optionally, one of the views, see [Picture Documents](#picture-documents) |
 | Documents that already exist | the `extractBinaryFulltext` bulk action of Nuxeo | the `OCR.ProcessDocuments` operation |
 | `ocrDone` event | No | Yes |
 | Details | [Fulltext Indexing of Scans](#fulltext-indexing-of-scans) | [Automatic OCR](#automatic-ocr) |
@@ -277,7 +280,7 @@ The text is stored in a regular field of the document, `ocr:results/*/text` (fac
 There is no loop between the two: storing the result of the automatic OCR changes a text field, not a file, so Nuxeo does not extract the text of the file again.
 
 > [!NOTE]
-> With the automatic OCR alone, scans should also be found by the search: `ocr:results/*/text` is a regular text field, and Nuxeo indexes the text fields of a document for the fulltext search (default OpenSearch mapping). This was **not verified** on a running server: check it on yours before relying on it.
+> With the automatic OCR alone, scans are also found by the search: `ocr:results/*/text` is a regular text field, and Nuxeo indexes the text fields of a document for the fulltext search. Checked on a Nuxeo 2025 server with MongoDB and OpenSearch (default mapping), with NXQL and with `default_search` (the page provider of the search of Web UI), including a word after the 256th character of the text.
 
 ## Automatic OCR
 
@@ -311,6 +314,7 @@ nuxeo.labs.ocr.automatic.enabled=true
 | Field | Type | Description |
 | --- | --- | --- |
 | `xpath` | string | The field holding the file that was OCRed, for example `file:content`. |
+| `view` | string | For a Picture document: the view that was OCRed instead of the file, for example `OriginalJpeg`. Empty otherwise. See [Picture Documents](#picture-documents). |
 | `provider` | string | The OCR provider that was used. |
 | `languages` | string | The language(s) that were used. |
 | `pageCount` | integer | Number of pages that were OCRed. |
@@ -335,6 +339,10 @@ To handle other mime types, other fields, or only some document types, contribut
     <xpath>product:scannedUsageDoc</xpath>
     <doc-type>File</doc-type>
     <doc-type>Product</doc-type>
+    <pictures enabled="true">
+      <view>OriginalJpeg</view>
+      <view>FullHD</view>
+    </pictures>
   </automatic>
 </extension>
 ```
@@ -343,8 +351,30 @@ To handle other mime types, other fields, or only some document types, contribut
 - `mime-type`: the accepted mime types. `application/pdf` when there is none. They must be supported by the provider.
 - `xpath`: the fields to look at. `file:content` when there is none. A document that does not have a field just ignores it. An element of a list can be given with its index (`files:files/0/file`), but wildcards (`files:files/*/file`) are not supported.
 - `doc-type`: the document types to handle. All the types when there is none. The name must be the exact type of the document: a type extending `File` is not handled by `<doc-type>File</doc-type>`.
+- `pictures`: OCR the Picture documents from one of their views, the first usable one of the list. See [Picture Documents](#picture-documents). Without this element, they are handled as any other document. `OriginalJpeg`, then `FullHD`, when there is no `view`.
 
-Your contribution **replaces** the default one as a whole (lists are not merged), which is why it needs the `<require>`. It also means `nuxeo.labs.ocr.automatic.enabled` is no longer read, unless you write `enabled="${nuxeo.labs.ocr.automatic.enabled:=false}"`.
+Your contribution **replaces** the default one as a whole (lists are not merged), which is why it needs the `<require>`. It also means `nuxeo.labs.ocr.automatic.enabled` and `nuxeo.labs.ocr.automatic.pictures.enabled` are no longer read, unless you write `enabled="${nuxeo.labs.ocr.automatic.enabled:=false}"` (and the same for `pictures`).
+
+### Picture Documents
+
+The file of a Picture document can be large, in a format the OCR cannot read (Photoshop, RAW, ...). Nuxeo computes JPEG views of it (`Thumbnail`, `Small`, `Medium`, `FullHD`, `OriginalJpeg`): the plugin can OCR one of them instead of the file. Set this in `nuxeo.conf`, with the automatic OCR:
+
+```properties
+nuxeo.labs.ocr.automatic.enabled=true
+nuxeo.labs.ocr.automatic.pictures.enabled=true
+```
+
+- The file is not OCRed when it is added or replaced: its views do not exist yet. Nuxeo computes them in the background, then fires `pictureViewsGenerationDone`. The plugin then OCRs the first usable view of the list: `OriginalJpeg`, then `FullHD`.
+- A view cannot be used when it does not exist, when Nuxeo could not compute it (the placeholder image stays), or when the provider cannot read it (when Nuxeo cannot convert a file, its views hold a copy of it). When no view can be used, nothing is OCRed.
+- The result belongs to the file: `xpath` is `file:content`, `digest` is the digest of the file, and `view` tells which view was OCRed. The `ocrDone` event is the same as for any other file.
+- It applies to the documents with the `Picture` facet, whatever the mime type of their file: `mime-type` does not apply to them, `doc-type` does.
+- Computing the views again (`Picture.RecomputeViews`, for example) does not OCR again a file already OCRed. `OCR.ProcessDocuments` OCRs existing Pictures from their views too.
+- When the property is `false` (default), the file of a Picture is handled as any other file: by default, it is not OCRed, as it is not a PDF.
+
+To change the list of views, contribute `<pictures>` (see [Configuration](#configuration-1) above).
+
+> [!TIP]
+> `OriginalJpeg` has the size of the file: the best for small text, but slow to OCR when the image is very large. Put `FullHD` (1920 pixels at most) first to OCR faster, at the cost of accuracy on small text.
 
 ### The `ocrDone` Event
 
@@ -369,7 +399,7 @@ Each `ocrDone` event then adds an entry to the audit of the document:
 | --- | --- |
 | Event | `ocrDone` |
 | User | `system`: the OCR runs in the background, not as the user who added the file. Adding the file is audited under that user's name, as usual. |
-| Comment | What was OCRed and how, for example `OCR text stored: file:content (tesseract, eng+fra, 3 page(s))` |
+| Comment | What was OCRed and how, for example `OCR text stored: file:content (tesseract, eng+fra, 3 page(s))`, or `file:content (view OriginalJpeg, tesseract, eng+fra, 1 page(s))` for a [Picture](#picture-documents) |
 
 - Nothing else changes: still no new version, `dc:modified` and `dc:lastContributor` are not changed, and there is no `documentModified` entry.
 - Only stored results are audited: a failed or skipped OCR fires no event and leaves no entry.
@@ -418,12 +448,13 @@ doc.putContextData(OCRConstants.DISABLE_OCR_LISTENER, Boolean.TRUE);
 session.saveDocument(doc);
 ```
 
+For a [Picture](#picture-documents) OCRed from its views, the flag only applies to the save: the OCR started once the views are computed still runs.
+
 ### Limits
 
 * The default provider and its default languages are always used: there is no language per document.
 * The whole text is stored on the document, without size limit. `nuxeo.labs.ocr.tesseract.max.pages` is the way to bound it.
 * The mime type is the one stored with the file: a PDF uploaded with a wrong mime type is not handled.
-* Finding a document by its OCR text in the search of Nuxeo, with the automatic OCR alone, was **not verified** on a running server. See [Automatic OCR vs Fulltext](#automatic-ocr-vs-fulltext).
 
 ## Fulltext Indexing of Scans
 
@@ -450,8 +481,31 @@ It uses the default provider and its default languages. An OCR failure is logged
 
 A PDF mixing text pages and scanned pages has enough text to be considered a regular PDF: its scanned pages are not OCRed by this option.
 
-- **Picture documents.** The views of a Picture (`picture:views`: Small, Medium, FullHD, ...) are images too: with this option, each view is OCRed, in addition to the original file. Not handled yet.
-- **Overriding `pdf2text`.** The plugin takes over PDF text extraction by registering its converter after `pdf2text`. If your own contribution registers `pdf2text` again, add `<require>nuxeo.labs.ocr.fulltext</require>` to it. Otherwise PDFs go back to `pdf2text` and are never OCRed.
+**Overriding `pdf2text`.** The plugin takes over PDF text extraction by registering its converter after `pdf2text`. If your own contribution registers `pdf2text` again, add `<require>nuxeo.labs.ocr.fulltext</require>` to it. Otherwise PDFs go back to `pdf2text` and are never OCRed.
+
+### Picture Documents and the Fulltext Option
+
+Nuxeo extracts the text of all the files of a document, and the 5 views of a Picture (`Thumbnail`, `Small`, `Medium`, `FullHD`, `OriginalJpeg`) are files too. With this option, adding a Picture OCRs its file, and also each view: either the placeholder images Nuxeo sets while it computes the views (5 OCRs for no text), or the computed views (the same text up to 5 times, `OriginalJpeg` being a full-size image). Which ones depends on what is there when the extraction runs.
+
+To OCR the file only, exclude the views from the text extraction of the repository, in an XML extension (for example in Nuxeo Studio). For a MongoDB repository:
+
+```xml
+<require>default-repository-config</require>
+<extension target="org.nuxeo.ecm.core.storage.mongodb.MongoDBRepositoryService" point="repository">
+  <repository name="default">
+    <fulltext>
+      <index>
+        <excludeField>picture:views/*/content</excludeField>
+      </index>
+    </fulltext>
+  </repository>
+</extension>
+```
+
+- It is added to the configuration of the repository: the other exclusions (`thumb:thumbnail` by default) are kept.
+- The path must end with `/*/content`: `picture:views` alone has no effect.
+- With it, a Picture whose file the OCR cannot read (Photoshop, RAW, ...) gets no text. To make them searchable, use the automatic OCR with [Picture Documents](#picture-documents).
+- Checked on a Nuxeo 2025 server with MongoDB: one OCR per Picture instead of 6. With PostgreSQL, the extension point is not the same.
 
 ## Java API
 

@@ -31,7 +31,9 @@ import static nuxeo.labs.ocr.OCRConstants.RESULT_LANGUAGES;
 import static nuxeo.labs.ocr.OCRConstants.RESULT_PAGE_COUNT;
 import static nuxeo.labs.ocr.OCRConstants.RESULT_PROVIDER;
 import static nuxeo.labs.ocr.OCRConstants.RESULT_TEXT;
+import static nuxeo.labs.ocr.OCRConstants.RESULT_VIEW;
 import static nuxeo.labs.ocr.OCRConstants.RESULT_XPATH;
+import static org.nuxeo.ecm.platform.picture.api.ImagingDocumentConstants.PICTURE_VIEWS_PROPERTY;
 
 import java.io.Serializable;
 import java.util.ArrayList;
@@ -59,6 +61,8 @@ import org.nuxeo.ecm.core.event.EventService;
 import org.nuxeo.ecm.core.event.impl.DocumentEventContext;
 import org.nuxeo.ecm.platform.dublincore.listener.DublinCoreListener;
 import org.nuxeo.ecm.platform.mimetype.interfaces.MimetypeRegistry;
+import org.nuxeo.ecm.platform.picture.PictureViewsHelper;
+import org.nuxeo.ecm.platform.picture.api.PictureView;
 import org.nuxeo.runtime.api.Framework;
 import org.nuxeo.runtime.transaction.TransactionHelper;
 
@@ -78,6 +82,8 @@ import nuxeo.labs.ocr.OCRService;
  * <li>in a new transaction: store the results, unless the blob changed in the meantime, and fire the
  * {@code ocrDone} event.</li>
  * </ol>
+ * When Picture documents are handled, the main file of a Picture is OCRed from one of its views, see
+ * {@link #getPictureViewCandidate}.
  *
  * @since 2025.1
  */
@@ -93,7 +99,7 @@ public final class OCRDocumentProcessor {
     // Size of the comment column of the SQL audit backend
     protected static final int COMMENT_MAX_LENGTH = 1024;
 
-    protected record Candidate(String xpath, Blob blob, String digest) {
+    protected record Candidate(String xpath, Blob blob, String digest, String view) {
     }
 
     protected record Done(Candidate candidate, OCRResult result) {
@@ -112,11 +118,10 @@ public final class OCRDocumentProcessor {
      */
     public static List<String> process(String repositoryName, String docId, List<String> xpaths, boolean force) {
         var config = Framework.getService(OCRService.class).getAutomaticConfiguration();
-        List<String> paths = xpaths == null || xpaths.isEmpty() ? config.xpaths() : xpaths;
 
         // Step 1
         List<Candidate> candidates = TransactionHelper.runInTransaction(() -> CoreInstance.doPrivileged(
-                repositoryName, (CoreSession session) -> findCandidates(session, docId, paths, config, force)));
+                repositoryName, (CoreSession session) -> findCandidates(session, docId, xpaths, config, force)));
         if (candidates.isEmpty()) {
             return List.of();
         }
@@ -156,10 +161,14 @@ public final class OCRDocumentProcessor {
         if (doc == null || !config.acceptsDocType(doc.getType())) {
             return List.of();
         }
+        List<String> paths = xpaths == null || xpaths.isEmpty() ? config.xpathsFor(doc) : xpaths;
+        boolean picture = config.isPictureHandled(doc);
         List<Candidate> candidates = new ArrayList<>();
-        for (String xpath : xpaths) {
+        for (String xpath : paths) {
             Blob blob = getBlob(doc, xpath);
-            if (blob == null || !config.acceptsMimeType(blob.getMimeType())) {
+            boolean fromView = picture && OCRAutomaticConfiguration.PICTURE_XPATH.equals(xpath);
+            // The mime type of a Picture file does not matter: one of its views is OCRed
+            if (blob == null || (!fromView && !config.acceptsMimeType(blob.getMimeType()))) {
                 continue;
             }
             String digest = blob.getDigest();
@@ -167,13 +176,63 @@ public final class OCRDocumentProcessor {
                 log.debug("Document {}, {}: already OCRed", docId, xpath);
                 continue;
             }
-            if (MimetypeRegistry.PDF_MIMETYPE.equals(blob.getMimeType()) && hasTextLayer(blob)) {
+            var candidate = fromView ? getPictureViewCandidate(doc, xpath, digest, config)
+                    : new Candidate(xpath, blob, digest, null);
+            if (candidate == null) {
+                continue;
+            }
+            if (MimetypeRegistry.PDF_MIMETYPE.equals(candidate.blob().getMimeType())
+                    && hasTextLayer(candidate.blob())) {
                 log.debug("Document {}, {}: the PDF has a text layer, no OCR", docId, xpath);
                 continue;
             }
-            candidates.add(new Candidate(xpath, blob, digest));
+            candidates.add(candidate);
         }
         return candidates;
+    }
+
+    /**
+     * Picks the view to OCR instead of the main file of a Picture: the first view of the configuration that exists,
+     * is not the placeholder Nuxeo sets while the views are computed, and can be read by the default provider (when
+     * Nuxeo cannot convert a file, its views hold a copy of it).
+     * <p>
+     * The candidate keeps the XPath and the digest of the main file: the result belongs to it.
+     *
+     * @return {@code null} if no view can be OCRed
+     */
+    @SuppressWarnings("unchecked")
+    protected static Candidate getPictureViewCandidate(DocumentModel doc, String xpath, String digest,
+            OCRAutomaticConfiguration config) {
+        List<Map<String, Serializable>> views;
+        try {
+            views = (List<Map<String, Serializable>>) doc.getPropertyValue(PICTURE_VIEWS_PROPERTY);
+        } catch (PropertyException e) {
+            return null;
+        }
+        if (views == null || views.isEmpty()) {
+            log.debug("Document {}: the picture has no views", doc::getId);
+            return null;
+        }
+        String placeholder = new PictureViewsHelper().getEmptyPicturePath().lastSegment();
+        var ocrService = Framework.getService(OCRService.class);
+        for (String title : config.pictureViews()) {
+            for (var view : views) {
+                if (!title.equals(view.get(PictureView.FIELD_TITLE))) {
+                    continue;
+                }
+                if (placeholder.equals(view.get(PictureView.FIELD_FILENAME))) {
+                    log.debug("Document {}: the view {} is not computed", doc.getId(), title);
+                } else if (view.get(PictureView.FIELD_CONTENT) instanceof Blob blob
+                        && ocrService.canOCR(null, blob.getMimeType())) {
+                    return new Candidate(xpath, blob, digest, title);
+                } else {
+                    log.debug("Document {}: the view {} cannot be OCRed", doc.getId(), title);
+                }
+                break;
+            }
+        }
+        log.debug("Document {}: no view to OCR among {}", doc::getId, config::pictureViews);
+        return null;
     }
 
     protected static boolean hasTextLayer(Blob pdf) {
@@ -226,18 +285,21 @@ public final class OCRDocumentProcessor {
     }
 
     /**
-     * @return what was OCRed and how, for example {@code file:content (tesseract, eng+fra, 3 page(s))}
+     * @return what was OCRed and how, for example {@code file:content (tesseract, eng+fra, 3 page(s))}, or
+     *         {@code file:content (view OriginalJpeg, tesseract, eng+fra, 1 page(s))} for a Picture
      */
     protected static String toComment(Done done) {
         OCRResult result = done.result();
-        return "%s (%s, %s, %d page(s))".formatted(done.candidate().xpath(), result.provider(), result.languages(),
-                result.pageCount());
+        String view = done.candidate().view() == null ? "" : "view " + done.candidate().view() + ", ";
+        return "%s (%s%s, %s, %d page(s))".formatted(done.candidate().xpath(), view, result.provider(),
+                result.languages(), result.pageCount());
     }
 
     protected static Map<String, Serializable> toMap(Done done) {
         OCRResult result = done.result();
         var map = new HashMap<String, Serializable>();
         map.put(RESULT_XPATH, done.candidate().xpath());
+        map.put(RESULT_VIEW, done.candidate().view());
         map.put(RESULT_PROVIDER, result.provider());
         map.put(RESULT_LANGUAGES, result.languages());
         map.put(RESULT_PAGE_COUNT, (long) result.pageCount());

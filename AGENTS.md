@@ -22,7 +22,7 @@ Java package: `nuxeo.labs.ocr`. Core bundle SymbolicName: `nuxeo.labs.ocr.nuxeo-
 | `ocr-tesseract-contrib.xml` | Registers `TesseractOCRProvider`, its three `CommandLineExecutor` commands and the `OMP_THREAD_LIMIT` environment |
 | `ocr-operations-contrib.xml` | `OCR.ExtractText`, `OCR.ToSearchablePDF`, `OCR.GetInfo`, `OCR.ProcessDocuments` |
 | `ocr-fulltext-contrib.xml` | `ocrFulltext` converter (`OCRFulltextConverter`) |
-| `ocr-automatic-contrib.xml` | Default `automatic` contribution, `OCRAutomaticListener`, work queue `ocr` |
+| `ocr-automatic-contrib.xml` | Default `automatic` contribution, `OCRAutomaticListener`, `OCRPictureViewsListener`, work queue `ocr` |
 | `ocr-bulk-contrib.xml` | Bulk action `ocrDocuments` (`OCRBulkAction`) |
 | `ocr-audit-contrib.xml` | Adds the `ocrDone` event to the `default` audit route, enabled by `nuxeo.labs.ocr.audit.enabled`. `OCRAuditComponent` adds it to the `eventTypes` vocabulary |
 | `deployment-fragment.xml` | Appends the translations of `ocrDone` to the Web UI JSON files and to the server `messages*.properties` |
@@ -70,10 +70,22 @@ Opt-in (`nuxeo.labs.ocr.automatic.enabled`, or a contribution to `automatic`). F
 - **The audit entry is opt-in and comes from the `ocrDone` event**, never from the save: do not remove `DISABLE_AUDIT_LOGGER` from the silent save (it would log a `documentModified` by `system`). The audit reads that flag from the event context, which the `ocrDone` context does not carry. The comment of the entry is set on the event (`ctx.setComment`), cut to 1024 characters (comment column of the SQL audit backend).
 - The audit contribution uses the `routes` extension point, which exists since Nuxeo 2025.16: this is the minimum server version of the plugin. Do not go back to the deprecated `event` point.
 - An OCR failure is logged (WARN) and never fails the work.
-- The `automatic` descriptor has a single id: a contribution **replaces** the previous one, lists are not merged. Empty lists mean defaults (PDF, `file:content`, all types). `doc-type` is an exact match. No wildcard XPath.
-- `OCRAutomaticConfiguration` is built once in `OCRServiceImpl.start()`. `enabled` only governs the listener: `OCR.ProcessDocuments` uses the rest of the configuration even when it is off.
+- The `automatic` descriptor has a single id: a contribution **replaces** the previous one, lists are not merged. Empty lists mean defaults (PDF, `file:content`, all types, views `OriginalJpeg` then `FullHD`). `doc-type` is an exact match. No wildcard XPath.
+- `OCRAutomaticConfiguration` is built once in `OCRServiceImpl.start()`. `enabled` only governs the listeners: `OCR.ProcessDocuments` uses the rest of the configuration even when it is off.
 - The bulk action only **schedules one `OCRWork` per document**, so the `ocr` queue is the single concurrency cap. The bulk command is therefore completed when the works are scheduled, not when the OCRs are done.
 - `OCRPdfTextHelper` holds the "this PDF already has text" check (`nuxeo.labs.ocr.pdf.min.chars`), shared by the converter and the processor.
+
+### Picture documents
+
+Opt-in, off by default: `<pictures enabled>` in `automatic` (`nuxeo.labs.ocr.automatic.pictures.enabled`, read at startup). The main file (`PICTURE_XPATH`, `file:content`) of a document with the `Picture` facet is OCRed from one of its JPEG views instead of the file itself (a PSD, a RAW, a huge image).
+
+- **Not at upload**: the views are placeholders then. `OCRAutomaticListener` still removes the stale result in the same save, but schedules nothing for it.
+- `OCRPictureViewsListener` (synchronous, it only schedules an `OCRWork` after the commit) listens to `pictureViewsGenerationDone`. The platform fires it from its `recomputeViews` bulk action, in the transaction that saves the views, also when an administrator recomputes them, and **also when the views failed** (placeholders kept, or views holding a copy of the original when ImageMagick cannot convert it). It is not fired when the file is removed, nor when the computation throws.
+- `OCRDocumentProcessor.getPictureViewCandidate` picks the first view of the list, by `title`, that is not the placeholder (name from `PictureViewsHelper.getEmptyPicturePath()`) and that the default provider can read (`canOCR`). The candidate keeps the XPath and the **digest of the main file**: the stale check, `force=false` and `ocrDone` work unchanged. `ocr:results/*/view` records the view.
+- `mime-type` does not apply to it, `doc-type` does. With the feature off, a Picture is handled as any other document.
+- `DISABLE_OCR_LISTENER` on the upload save does not reach `pictureViewsGenerationDone` (fresh event context): the OCR of the views still runs. Documented in the README.
+- `nuxeo-platform-imaging-core` is a `provided` dependency: it is always in the server.
+- Fulltext option: each view of a Picture goes through `ocrFulltext` too (the converter receives a blob only, no document nor XPath: it cannot skip them). The README gives the repository exclusion `picture:views/*/content`, verified on a MongoDB server (1 OCR instead of 6). `picture:views` alone does nothing: the exclusion paths must match the `/*/` paths of the dirty check and of `BlobsExtractor`.
 
 ### Audit event in Web UI
 
@@ -107,7 +119,8 @@ The `ocrDone` row:
 | `TestOCRFulltextConverter` | No (needs `pdftotext` for the PDF cases) | Enabled/disabled paths, through `any2text`; `ocrFulltext` wins over the `pdf2text` of `nuxeo-platform-convert` |
 | `TestTesseractOCRProvider` | Yes | The real pipeline: image, PDF, searchable PDF, languages, limits; one end-to-end automatic OCR |
 | `TestOCRAutomatic` | No (needs `pdftotext` for the text PDF case) | Listener, work and processor, against `MockOCRProvider`: what is OCRed, what is not, silent save, replaced and removed blobs, `ocrDone` |
-| `TestOCRAutomaticConfiguration` | No | Disabled by default, contribution replacing the default one, document type filter |
+| `TestOCRAutomaticConfiguration` | No | Disabled by default, contribution replacing the default one, document type filter, Picture defaults |
+| `TestOCRAutomaticPictures` | No | Picture documents, against `MockOCRProvider`: not OCRed at upload, view chosen after `pictureViewsGenerationDone` (OriginalJpeg, FullHD, configured), placeholders and unreadable views skipped, recompute, file replaced, existing Pictures, feature off |
 | `TestOCRAutomaticProperty` | No | Enabling from the nuxeo.conf property alone |
 | `TestOCRBulkAction` | No | `OCR.ProcessDocuments`: processing, `force`, administrators only |
 | `TestOCRAudit` | No | Audit entry of `ocrDone` when the property is on (comment, `system` user), the save stays silent; `ocrDone` row added to `eventTypes`, platform rows kept, row re-added if removed, changed label kept |
@@ -116,7 +129,7 @@ The `ocrDone` row:
 
 - Tests needing an external command use `Assume`: they are **skipped, not failed**, when the command is missing. When you touch the Tesseract provider, check the build output shows `Skipped: 0` — otherwise you have tested nothing.
 - Test files (image of a text, scanned PDF, text PDF) are generated at run time by `OCRTestUtils`. Do not commit binary test files.
-- `MockOCRProvider` returns a fixed text, records the last `OCROptions` it received and counts its calls (`CALLS`); it is deployed only via `@Deploy` of `test-mock-provider-contrib.xml`.
+- `MockOCRProvider` returns a fixed text, records the last `OCROptions` and the last blob it received and counts its calls (`CALLS`); it accepts PDF, PNG and JPEG. It is deployed only via `@Deploy` of `test-mock-provider-contrib.xml`.
 - Automatic OCR tests wait for the works with `TransactionalFeature.nextTransaction()`, never with a sleep. A test asserting that no OCR happened checks `MockOCRProvider.CALLS`, after a positive control.
 - The `automatic` test contributions (`test-automatic-*.xml`) are deployed per class or per method with `@Deploy`; they are not in the test bundle manifest. A property expanded in XML at startup (`nuxeo.labs.ocr.automatic.enabled`) needs a **class-level** `@WithFrameworkProperty`.
 - Properties are set per test with `@WithFrameworkProperty`.
@@ -125,7 +138,8 @@ The `ocrDone` row:
 - `TestOCRFulltextConverter` deploys `org.nuxeo.ecm.platform.convert:OSGI-INF/convert-service-contrib.xml` as a **single contribution**, not the whole bundle: the harness deploys bundles in `HashSet` order (not the order of the `@Deploy`), then the single contributions of bundles not deployed, after all of them. This reproduces the server order every time: the test fails without the `require`. Do not change it to `@Deploy("org.nuxeo.ecm.platform.convert")`, which passes by chance.
 - The audit tests share `AbstractTestOCRAudit`. `AuditFeature` must be listed **before** `CoreFeature` (it refuses to start otherwise), and they call `nextTransaction()` twice: once for the OCR work, once for the audit of the event that work fires.
 - `AbstractTestOCRAudit` deploys `test-vocabulary-template-contrib.xml`: it supplies `template-vocabulary` (from `org.nuxeo.ecm.default.config`, not deployed by the test features), without which `eventTypes` is not registered and the vocabulary tests would test nothing. `getEventType` checks the platform rows are there (positive control).
-- Fulltext search on `ocr:results/*/text` is **not tested**: the test repository (H2) has fulltext search disabled. Never verified on a running server either; the README says so.
+- `TestOCRAutomaticPictures` deploys only the Picture types (`picture-schemas-contrib.xml`, plus `faceted-tag-service-core-types.xml` for the `NXTag` facet it requires, test dependency `nuxeo-platform-tag`), not the imaging listeners: no ImageMagick needed. Each test sets the views itself (placeholders, then fake JPEG views) and fires `pictureViewsGenerationDone`, as the platform does. Two checks were verified to fail when their code is removed (skip at upload, placeholder check): keep them meaningful.
+- Fulltext search on `ocr:results/*/text` is **not tested** by the unit tests: the test repository (H2) has fulltext search disabled. It was verified on a running server (MongoDB + OpenSearch default mapping, NXQL and `default_search`, word after the 256th character).
 - What is not automated: the provider running inside a real Nuxeo container. After a change to the commands, build a Nuxeo image with the Dockerfile snippet of the README and run the same commands in it (Tesseract 4.1.1 there, not the 5.x of the dev machine).
 
 ## Build & release

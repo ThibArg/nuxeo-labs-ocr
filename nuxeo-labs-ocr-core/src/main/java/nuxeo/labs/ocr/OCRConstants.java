@@ -36,6 +36,9 @@ public final class OCRConstants {
 
     public static final String RESULT_XPATH = "xpath";
 
+    /** For a Picture document: the title of the view that was OCRed instead of the original file. */
+    public static final String RESULT_VIEW = "view";
+
     public static final String RESULT_PROVIDER = "provider";
 
     public static final String RESULT_LANGUAGES = "languages";

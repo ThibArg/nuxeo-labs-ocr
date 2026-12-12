@@ -123,7 +123,7 @@ public class TestOCRService {
     @Test
     public void testCanOCR() {
         assertTrue(ocrService.canOCR(MockOCRProvider.NAME, "image/png"));
-        assertFalse(ocrService.canOCR(MockOCRProvider.NAME, "image/jpeg"));
+        assertFalse(ocrService.canOCR(MockOCRProvider.NAME, "image/gif"));
         assertFalse(ocrService.canOCR(MockOCRProvider.NAME, null));
         assertFalse(ocrService.canOCR("nope", "image/png"));
     }

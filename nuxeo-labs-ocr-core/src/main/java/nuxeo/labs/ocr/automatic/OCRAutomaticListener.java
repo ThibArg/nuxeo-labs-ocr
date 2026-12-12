@@ -48,6 +48,9 @@ import nuxeo.labs.ocr.OCRService;
  * <p>
  * When a blob is replaced, its previous OCR result is removed in the same save, so that a text never outlives the
  * blob it was read from.
+ * <p>
+ * The main file of a Picture document, when Pictures are handled, is not OCRed here: its previous result is removed,
+ * and the OCR is scheduled by {@link OCRPictureViewsListener} once its views are computed.
  *
  * @since 2025.1
  */
@@ -71,8 +74,9 @@ public class OCRAutomaticListener implements EventListener {
         }
 
         boolean created = DOCUMENT_CREATED.equals(event.getName());
+        boolean picture = config.isPictureHandled(doc);
         List<String> xpaths = new ArrayList<>();
-        for (String xpath : config.xpaths()) {
+        for (String xpath : config.xpathsFor(doc)) {
             Property property;
             try {
                 property = doc.getProperty(xpath);
@@ -85,6 +89,10 @@ public class OCRAutomaticListener implements EventListener {
                     continue;
                 }
                 OCRDocumentProcessor.removeResult(doc, xpath);
+            }
+            if (picture && OCRAutomaticConfiguration.PICTURE_XPATH.equals(xpath)) {
+                // OCRed from one of its views, once Nuxeo has computed them: see OCRPictureViewsListener
+                continue;
             }
             if (property.getValue() instanceof Blob blob && config.acceptsMimeType(blob.getMimeType())) {
                 xpaths.add(xpath);

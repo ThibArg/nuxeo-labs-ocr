@@ -171,7 +171,7 @@ public class TestOCROperations {
         assertTrue(mock.get("available").asBoolean());
         assertEquals(MockOCRProvider.DEFAULT_LANGUAGES, mock.get("defaultLanguages").asText());
         assertEquals(2, mock.get("availableLanguages").size());
-        assertEquals(2, mock.get("supportedMimeTypes").size());
+        assertEquals(3, mock.get("supportedMimeTypes").size());
 
         JsonNode tesseract = providers.get(1);
         assertEquals("tesseract", tesseract.get("name").asText());
