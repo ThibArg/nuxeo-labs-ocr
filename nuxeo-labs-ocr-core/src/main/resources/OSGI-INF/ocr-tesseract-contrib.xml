@@ -41,6 +41,18 @@
       <installationDirective>pdftoppm (poppler-utils) must be installed, it is part of the Nuxeo Docker image.</installationDirective>
     </command>
 
+    <!--
+      Splits a TIFF into one image per page. The tiff: prefix makes ImageMagick read the file as a TIFF only.
+      #{pages} is a frame range ([0-9]) appended to the input path, or empty for all the pages.
+    -->
+    <command name="ocr-tiff-split" enabled="true">
+      <commandLine>magick</commandLine>
+      <parameterString>-define registry:temporary-path=#{tempDir} -quiet tiff:#{inputFilePath}#{pages} #{outputPattern}</parameterString>
+      <testParameterString>-version</testParameterString>
+      <timeout>${nuxeo.labs.ocr.tesseract.timeout:=1800s}</timeout>
+      <installationDirective>ImageMagick 7 (magick) must be installed, it is part of the Nuxeo Docker image.</installationDirective>
+    </command>
+
   </extension>
 
   <!-- ========== Environment of the tesseract command ========== -->

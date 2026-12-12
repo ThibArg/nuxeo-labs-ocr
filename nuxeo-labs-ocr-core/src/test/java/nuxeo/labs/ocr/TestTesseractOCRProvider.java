@@ -27,7 +27,11 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.Serializable;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 
 import jakarta.inject.Inject;
@@ -88,6 +92,25 @@ public class TestTesseractOCRProvider {
         assumeTrue("pdftoppm is not installed",
                 commandLineService.getCommandAvailability(TesseractOCRProvider.CMD_PDFTOPPM).isAvailable());
         assumeTrue("The eng language is not installed", provider.getAvailableLanguages().contains("eng"));
+    }
+
+    protected void assumeTiffSplit() {
+        assumeTesseract();
+        assumeTrue("ImageMagick (magick) is not installed",
+                commandLineService.getCommandAvailability(TesseractOCRProvider.CMD_TIFF_SPLIT).isAvailable());
+    }
+
+    /**
+     * @return a text file declared as a PNG image, holding the path of a real image of {@link #TEXT_1} written to
+     *         {@code target}: Tesseract would OCR that image if it read the file as is
+     */
+    protected Blob textDeclaredAsImage(Path target) throws IOException {
+        Files.write(target, OCRTestUtils.imageBlob(TEXT_1).getByteArray());
+        return Blobs.createBlob(target + "\n", "image/png", StandardCharsets.UTF_8.name(), "scan.png");
+    }
+
+    protected Path createTempImagePath() throws IOException {
+        return Files.createTempFile(Environment.getDefault().getTemp().toPath(), "ocr-target-", ".png");
     }
 
     @Test
@@ -158,6 +181,50 @@ public class TestTesseractOCRProvider {
     }
 
     @Test
+    public void testMultiPageTiff() throws Exception {
+        assumeTiffSplit();
+        OCRResult result = provider.ocr(OCRTestUtils.tiffBlob(TEXT_1, TEXT_2), OCROptions.searchablePdf("eng"));
+        // Every page is OCRed, in order: Tesseract would read only the first page of a TIFF named in its list
+        assertEquals(2, result.pageCount());
+        assertTrue(result.text(), result.text().contains(TEXT_1));
+        assertTrue(result.text(), result.text().contains(TEXT_2));
+        assertTrue(result.text().indexOf(TEXT_1) < result.text().indexOf(TEXT_2));
+        String pdfText = OCRTestUtils.pdfText(result.searchablePdf());
+        assertTrue(pdfText, pdfText.contains(TEXT_2));
+    }
+
+    @Test
+    @WithFrameworkProperty(name = TesseractOCRProvider.PROP_MAX_PAGES, value = "1")
+    public void testMaxPagesTiff() throws Exception {
+        assumeTiffSplit();
+        OCRResult result = provider.ocr(OCRTestUtils.tiffBlob(TEXT_1, TEXT_2), OCROptions.text("eng"));
+        assertEquals(1, result.pageCount());
+        assertTrue(result.text(), result.text().contains(TEXT_1));
+        assertEquals(-1, result.text().indexOf(TEXT_2));
+    }
+
+    @Test
+    public void testCallerFileIsNeverReadAsAList() throws Exception {
+        assumeTesseract();
+        // Second protection alone: without the content check, Tesseract gets a list naming the caller's file, and
+        // fails to read it as an image instead of reading the path it holds
+        var unchecked = new TesseractOCRProvider() {
+            @Override
+            protected void checkContent(Blob blob, String mimeType) {
+                // Disabled
+            }
+        };
+        Path target = createTempImagePath();
+        try {
+            Blob blob = textDeclaredAsImage(target);
+            var e = assertThrows(NuxeoException.class, () -> unchecked.ocr(blob, OCROptions.text("eng")));
+            assertTrue(e.getMessage(), e.getMessage().contains(TesseractOCRProvider.CMD_TESSERACT));
+        } finally {
+            Files.deleteIfExists(target);
+        }
+    }
+
+    @Test
     public void testNoWorkFolderIsLeftBehind() throws Exception {
         assumeTesseract();
         provider.ocr(OCRTestUtils.scannedPdfBlob(TEXT_1), OCROptions.searchablePdf("eng"));
@@ -223,6 +290,20 @@ public class TestTesseractOCRProvider {
         var e = assertThrows(NuxeoException.class, () -> provider.ocr(blob, OCROptions.DEFAULT));
         assertTrue(e.getMessage(), e.getMessage().contains("does not support"));
         assertEquals(400, e.getStatusCode());
+    }
+
+    @Test
+    public void testTextDeclaredAsImageIsRejected() throws Exception {
+        Path target = createTempImagePath();
+        try {
+            Blob blob = textDeclaredAsImage(target);
+            // Rejected before any command runs, whether Tesseract is installed or not
+            var e = assertThrows(NuxeoException.class, () -> provider.ocr(blob, OCROptions.text("eng")));
+            assertTrue(e.getMessage(), e.getMessage().contains("is not a valid image/png image"));
+            assertEquals(400, e.getStatusCode());
+        } finally {
+            Files.deleteIfExists(target);
+        }
     }
 
     @Test

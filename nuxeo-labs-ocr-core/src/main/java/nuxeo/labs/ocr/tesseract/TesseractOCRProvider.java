@@ -21,12 +21,14 @@ package nuxeo.labs.ocr.tesseract;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -56,9 +58,10 @@ import nuxeo.labs.ocr.OCRResult;
 /**
  * {@link OCRProvider} running the {@code tesseract} command line, which must be installed on the Nuxeo server.
  * <p>
- * Images go straight to Tesseract. A PDF is first rasterized, one image per page, with {@code pdftoppm}
- * (poppler-utils, part of the Nuxeo Docker image); Tesseract then reads the list of page images and produces a single
- * text (and, on request, a single searchable PDF).
+ * The content of an image must match its type. A PDF is first rasterized, one image per page, with {@code pdftoppm}
+ * (poppler-utils, part of the Nuxeo Docker image), and a TIFF is split, one image per page, with ImageMagick (also part
+ * of the image). Tesseract always reads a list of images written by this provider, never the caller's file itself, and
+ * produces a single text (and, on request, a single searchable PDF).
  * <p>
  * The commands are declared in {@code OSGI-INF/ocr-tesseract-contrib.xml} and can be overridden there. The
  * configuration is read from nuxeo.conf at each call, see the {@code PROP_} constants.
@@ -89,7 +92,7 @@ public class TesseractOCRProvider implements OCRProvider {
 
     public static final int DEFAULT_PSM = 3;
 
-    /** Maximum number of PDF pages to OCR, 0 for no limit. */
+    /** Maximum number of PDF or TIFF pages to OCR, 0 for no limit. */
     public static final String PROP_MAX_PAGES = "nuxeo.labs.ocr.tesseract.max.pages";
 
     /** Names of the provider-specific parameters accepted in {@link OCROptions#parameters()}. */
@@ -103,9 +106,22 @@ public class TesseractOCRProvider implements OCRProvider {
 
     public static final String CMD_PDFTOPPM = "ocr-pdftoppm";
 
+    public static final String CMD_TIFF_SPLIT = "ocr-tiff-split";
+
+    protected static final String TIFF_MIMETYPE = "image/tiff";
+
     // Mime type -> file extension given to the source file
     protected static final Map<String, String> SUPPORTED = Map.of(MimetypeRegistry.PDF_MIMETYPE, "pdf", "image/png",
-            "png", "image/jpeg", "jpg", "image/tiff", "tif", "image/bmp", "bmp");
+            "png", "image/jpeg", "jpg", TIFF_MIMETYPE, "tif", "image/bmp", "bmp");
+
+    // Image type -> accepted signatures (first bytes, in hex). Tesseract reads a file it does not recognize as an image
+    // as a list of image paths to OCR: the content of an image is checked before anything runs.
+    protected static final Map<String, List<String>> SIGNATURES = Map.of("image/png", List.of("89504e470d0a1a0a"),
+            "image/jpeg", List.of("ffd8ff"), TIFF_MIMETYPE, List.of("49492a00", "4d4d002a"), "image/bmp",
+            List.of("424d"));
+
+    // Length of the longest signature, in bytes
+    protected static final int SIGNATURE_LENGTH = 8;
 
     protected static final Map<String, String> EXTENSIONS = Map.of("pdf", MimetypeRegistry.PDF_MIMETYPE, "png",
             "image/png", "jpg", "image/jpeg", "jpeg", "image/jpeg", "tif", "image/tiff", "tiff", "image/tiff", "bmp",
@@ -162,6 +178,7 @@ public class TesseractOCRProvider implements OCRProvider {
     public OCRResult ocr(Blob blob, OCROptions options) {
         long start = System.currentTimeMillis();
         String mimeType = resolveMimeType(blob);
+        checkContent(blob, mimeType);
         String languages = resolveLanguages(options.languages());
         int dpi = intSetting(options, PARAM_DPI, PROP_DPI, DEFAULT_DPI, 72, 600);
         int psm = intSetting(options, PARAM_PSM, PROP_PSM, DEFAULT_PSM, 0, 13);
@@ -170,16 +187,17 @@ public class TesseractOCRProvider implements OCRProvider {
         try (var source = blob.getCloseableFile("." + SUPPORTED.get(mimeType))) {
             workDir = Files.createTempDirectory(Environment.getDefault().getTemp().toPath(), "nxocr-");
             Path input = source.getFile().toPath();
-            int pageCount = 1;
-            if (MimetypeRegistry.PDF_MIMETYPE.equals(mimeType)) {
-                List<Path> pages = rasterize(input, workDir, dpi, options.searchablePdf());
-                pageCount = pages.size();
-                // Tesseract reads a text file listing the images as a single multi-page document
-                input = workDir.resolve("pages.txt");
-                Files.write(input, pages.stream().map(Path::toString).toList(), StandardCharsets.UTF_8);
-            }
+            List<Path> pages = switch (mimeType) {
+                case MimetypeRegistry.PDF_MIMETYPE -> rasterize(input, workDir, dpi, options.searchablePdf());
+                // Tesseract reads only the first page of a TIFF named in a list
+                case TIFF_MIMETYPE -> splitTiff(input, workDir, options.searchablePdf());
+                default -> List.of(input);
+            };
+            // Tesseract reads the listed images as a single multi-page document. It always gets a list written here:
+            // the caller's bytes are never read as a list
+            Path list = writeImageList(pages, workDir);
             Path outputBase = workDir.resolve("result");
-            runTesseract(input, outputBase, languages, psm, options.searchablePdf());
+            runTesseract(list, outputBase, languages, psm, options.searchablePdf());
 
             Path textFile = workDir.resolve("result.txt");
             // Tesseract separates the pages with a form feed, which is not a valid XML character
@@ -187,7 +205,7 @@ public class TesseractOCRProvider implements OCRProvider {
                     ? Files.readString(textFile, StandardCharsets.UTF_8).replace('\f', '\n').strip()
                     : "";
             Blob pdf = options.searchablePdf() ? toPdfBlob(workDir.resolve("result.pdf"), blob) : null;
-            return new OCRResult(NAME, languages, text, pdf, pageCount, System.currentTimeMillis() - start);
+            return new OCRResult(NAME, languages, text, pdf, pages.size(), System.currentTimeMillis() - start);
         } catch (IOException e) {
             throw new NuxeoException("OCR failed for blob: " + blob.getFilename(), e);
         } finally {
@@ -203,7 +221,7 @@ public class TesseractOCRProvider implements OCRProvider {
      * @return the images, in page order
      */
     protected List<Path> rasterize(Path pdf, Path workDir, int dpi, boolean forPdfOutput) throws IOException {
-        int maxPages = Math.max(0, intProperty(PROP_MAX_PAGES, 0));
+        int maxPages = maxPages();
         // Tesseract embeds JPEG as is in its PDF output, where PNG pages would make a huge file
         String format = forPdfOutput ? "jpeg" : "png";
         var params = new CmdParameters();
@@ -214,8 +232,33 @@ public class TesseractOCRProvider implements OCRProvider {
         params.addNamedParameter("inputFilePath", pdf.toString());
         params.addNamedParameter("outputPrefix", workDir.resolve("page").toString());
         exec(CMD_PDFTOPPM, params);
-
         // pdftoppm zero-pads the page numbers to a common width: the name order is the page order
+        return listPages(workDir, "PDF");
+    }
+
+    /**
+     * Splits the TIFF into one image per page, with ImageMagick.
+     *
+     * @return the images, in page order
+     */
+    protected List<Path> splitTiff(Path tiff, Path workDir, boolean forPdfOutput) throws IOException {
+        int maxPages = maxPages();
+        // Same formats as for a PDF, see rasterize
+        String extension = forPdfOutput ? "jpg" : "png";
+        var params = new CmdParameters();
+        params.addNamedParameter("tempDir", workDir.toString());
+        params.addNamedParameter("inputFilePath", tiff.toString());
+        // ImageMagick frame range, appended to the input path. Empty for all the pages
+        params.addNamedParameter("pages", maxPages > 0 ? "[0-" + (maxPages - 1) + "]" : "");
+        params.addNamedParameter("outputPattern", workDir.resolve("page-%06d." + extension).toString());
+        exec(CMD_TIFF_SPLIT, params);
+        return listPages(workDir, "TIFF");
+    }
+
+    /**
+     * @return the page images written to the work folder, sorted by name
+     */
+    protected List<Path> listPages(Path workDir, String type) throws IOException {
         List<Path> pages;
         try (Stream<Path> files = Files.list(workDir)) {
             pages = files.filter(p -> p.getFileName().toString().startsWith("page-"))
@@ -223,9 +266,22 @@ public class TesseractOCRProvider implements OCRProvider {
                          .toList();
         }
         if (pages.isEmpty()) {
-            throw new NuxeoException("The PDF has no page to OCR");
+            throw new NuxeoException("The " + type + " has no page to OCR");
         }
         return pages;
+    }
+
+    /**
+     * Writes the text file, one path per line, that Tesseract reads as a single multi-page document.
+     */
+    protected Path writeImageList(List<Path> images, Path workDir) throws IOException {
+        List<String> lines = images.stream().map(Path::toString).toList();
+        if (lines.stream().anyMatch(line -> line.indexOf('\n') >= 0 || line.indexOf('\r') >= 0)) {
+            throw new NuxeoException("Cannot OCR a file whose path holds a line break: " + lines);
+        }
+        Path list = workDir.resolve("pages.txt");
+        Files.write(list, lines, StandardCharsets.UTF_8);
+        return list;
     }
 
     protected void runTesseract(Path input, Path outputBase, String languages, int psm, boolean searchablePdf) {
@@ -302,6 +358,26 @@ public class TesseractOCRProvider implements OCRProvider {
     }
 
     /**
+     * Checks the first bytes of an image match its type. A PDF is not checked: only pdftoppm reads it.
+     */
+    protected void checkContent(Blob blob, String mimeType) {
+        List<String> signatures = SIGNATURES.get(mimeType);
+        if (signatures == null) {
+            return;
+        }
+        String head;
+        try (InputStream in = blob.getStream()) {
+            head = HexFormat.of().formatHex(in.readNBytes(SIGNATURE_LENGTH));
+        } catch (IOException e) {
+            throw new NuxeoException("Cannot read the blob: " + blob.getFilename(), e);
+        }
+        if (signatures.stream().noneMatch(head::startsWith)) {
+            throw new NuxeoException("The content of the blob " + blob.getFilename() + " is not a valid " + mimeType
+                    + " image", SC_BAD_REQUEST);
+        }
+    }
+
+    /**
      * Checks the languages are well-formed and installed.
      *
      * @param requested the languages asked by the caller, {@code null} or blank for the configured default
@@ -350,6 +426,10 @@ public class TesseractOCRProvider implements OCRProvider {
                     SC_BAD_REQUEST);
         }
         return value;
+    }
+
+    protected int maxPages() {
+        return Math.max(0, intProperty(PROP_MAX_PAGES, 0));
     }
 
     protected int intProperty(String property, int defaultValue) {

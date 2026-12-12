@@ -41,8 +41,11 @@ OCR is exposed as a **service with pluggable providers**. The plugin ships one p
 
 **With the Tesseract (default) provider**, and depending on the [configuration](#configuration-1) (which document type(s), which field(s)):
 
-- An **image** (PNG, JPEG, TIFF, BMP) is sent to the `tesseract` command line.
-- A **PDF** is first converted to one image per page with `pdftoppm` (poppler-utils, already in the Nuxeo Docker image). Tesseract then reads all the pages in one run and returns a single text and, on request, a single searchable PDF.
+- An **image** (PNG, JPEG, BMP) is sent to the `tesseract` command line.
+- A **TIFF** is first split into one image per page with ImageMagick (`magick`, already in the Nuxeo Docker image), so that every page is OCRed.
+- A **PDF** is first converted to one image per page with `pdftoppm` (poppler-utils, already in the Nuxeo Docker image).
+- Tesseract then reads all the pages in one run and returns a single text and, on request, a single searchable PDF.
+- Before anything runs, the content of an image is checked against its type: a file declared as an image whose content is not one is rejected (HTTP 400).
 
 > [!NOTE]
 > This is specific to Tesseract, which cannot read PDFs directly. Another provider may be able to read them as is.
@@ -73,7 +76,7 @@ Then install the plugin as any other Marketplace package.
 To check the installation, call the `OCR.GetInfo` operation: it tells if Tesseract is available and lists the installed languages.
 
 > [!NOTE]
-> The Nuxeo LTS 2025 image is based on Oracle Linux 9, whose repositories provide **Tesseract 4.1.1** (the LSTM engine, same engine family as Tesseract 5). The commands the plugin runs were checked with 4.1.1 in a Nuxeo 2025.28 image, and the unit tests run with 5.5 on macOS. If you need Tesseract 5 in the image, build it from source in your Dockerfile: the plugin only needs a `tesseract` command in the `PATH`.
+> The Nuxeo LTS 2025 image is based on Oracle Linux 9, whose repositories provide **Tesseract 4.1.1** (the LSTM engine, same engine family as Tesseract 5). The commands the plugin runs were checked with 4.1.1 in a Nuxeo 2025.28 image, except the split of TIFF files (`ocr-tiff-split`, ImageMagick), added later and not checked in an image yet. The unit tests run with 5.5 on macOS. If you need Tesseract 5 in the image, build it from source in your Dockerfile: the plugin only needs a `tesseract` command in the `PATH`.
 
 ### 2. Languages
 
@@ -154,7 +157,7 @@ All the properties are optional, have default values and are set in `nuxeo.conf`
 | `nuxeo.labs.ocr.tesseractdata.dir` | _(empty)_ | Folder holding the `.traineddata` files. When empty, Tesseract uses its own folder. |
 | `nuxeo.labs.ocr.tesseract.dpi` | `300` | Resolution used to convert the PDF pages to images (72 to 600). |
 | `nuxeo.labs.ocr.tesseract.psm` | `3` | Tesseract page segmentation mode (0 to 13). 3 is the automatic mode. |
-| `nuxeo.labs.ocr.tesseract.max.pages` | `0` | Maximum number of PDF pages to OCR, from the first one. 0 means all the pages. |
+| `nuxeo.labs.ocr.tesseract.max.pages` | `0` | Maximum number of PDF or TIFF pages to OCR, from the first one. 0 means all the pages. |
 | `nuxeo.labs.ocr.tesseract.timeout` | `1800s` | Time limit of one command (`30m` also works). Read at startup. |
 | `nuxeo.labs.ocr.tesseract.threads` | `1` | Threads used by one Tesseract process. Read at startup. |
 | `nuxeo.labs.ocr.automatic.enabled` | `false` | OCR documents automatically when their file is created or replaced. Read at startup. See [Automatic OCR](#automatic-ocr), and [which one to use](#automatic-ocr-vs-fulltext). |
@@ -546,11 +549,11 @@ A provider is a class implementing `nuxeo.labs.ocr.OCRProvider`, registered with
 
 ## Good to Know
 
-- **Mime types.** The Tesseract provider accepts `application/pdf`, `image/png`, `image/jpeg`, `image/tiff` and `image/bmp`. Convert other formats first (for example with `Blob.ToPDF`).
+- **Mime types.** The Tesseract provider accepts `application/pdf`, `image/png`, `image/jpeg`, `image/tiff` and `image/bmp`. Convert other formats first (for example with `Blob.ToPDF`). The content of an image must match its type: a PNG named `scan.jpg` and declared `image/jpeg` is rejected.
 - **Synchronous.** `OCR.ExtractText` and `OCR.ToSearchablePDF` run the OCR in the calling thread. For large documents or large volumes, call them from an asynchronous event handler, or use the [Automatic OCR](#automatic-ocr), which runs in the background.
 - **Searchable PDF size.** Pages are embedded as JPEG images at the configured resolution: the result can be bigger than the original PDF.
 - **Permissions.** Any user allowed to call Automation can call the operations, which use CPU. Restrict them if needed, as for any operation.
-- **Overriding the commands.** The command lines (`ocr-tesseract`, `ocr-tesseract-list-langs`, `ocr-pdftoppm`) are regular `CommandLineExecutor` contributions and can be overridden, for example to set an absolute path.
+- **Overriding the commands.** The command lines (`ocr-tesseract`, `ocr-tesseract-list-langs`, `ocr-pdftoppm`, `ocr-tiff-split`) are regular `CommandLineExecutor` contributions and can be overridden, for example to set an absolute path.
 
 ## How to Build and Deploy
 
@@ -572,7 +575,7 @@ mvn clean install
 
 To skip unit testing, add `-DskipTests`.
 
-The tests that run the real Tesseract are skipped when `tesseract`, `pdftoppm` or the English language is not installed on the machine. The others use a mock provider and always run.
+The tests that run the real Tesseract are skipped when `tesseract`, `pdftoppm` or the English language is not installed on the machine, and the TIFF ones also when ImageMagick 7 (`magick`) is not. The others use a mock provider and always run.
 
 The Marketplace package is generated at:
 

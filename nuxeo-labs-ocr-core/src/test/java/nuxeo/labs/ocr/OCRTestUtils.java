@@ -26,6 +26,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
+import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 
 import org.apache.pdfbox.Loader;
@@ -41,8 +42,8 @@ import org.nuxeo.ecm.core.api.Blob;
 import org.nuxeo.ecm.core.api.Blobs;
 
 /**
- * Builds the test files at run time (an image of a text, a scanned PDF, a PDF with a text layer), so that the
- * repository holds no binary.
+ * Builds the test files at run time (an image of a text, a multi-page TIFF, a scanned PDF, a PDF with a text layer), so
+ * that the repository holds no binary.
  */
 public class OCRTestUtils {
 
@@ -80,6 +81,25 @@ public class OCRTestUtils {
         var out = new ByteArrayOutputStream();
         ImageIO.write(renderText(text), "png", out);
         return blob(out.toByteArray(), "image/png", "scan.png");
+    }
+
+    /**
+     * @return a TIFF with one page per text
+     */
+    public static Blob tiffBlob(String... pageTexts) throws IOException {
+        var writer = ImageIO.getImageWritersByFormatName("tiff").next();
+        var out = new ByteArrayOutputStream();
+        try (var stream = ImageIO.createImageOutputStream(out)) {
+            writer.setOutput(stream);
+            writer.prepareWriteSequence(null);
+            for (String text : pageTexts) {
+                writer.writeToSequence(new IIOImage(renderText(text), null, null), null);
+            }
+            writer.endWriteSequence();
+        } finally {
+            writer.dispose();
+        }
+        return blob(out.toByteArray(), "image/tiff", "scan.tif");
     }
 
     /**
