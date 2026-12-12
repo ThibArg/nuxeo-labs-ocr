@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import org.nuxeo.ecm.core.api.Blob;
 import org.nuxeo.ecm.core.api.Blobs;
@@ -59,6 +60,10 @@ public class MockOCRProvider implements OCRProvider {
     public static volatile CountDownLatch started;
 
     public static volatile CountDownLatch release;
+
+    // When set, called by ocr() with the blob, before the result is built: it can throw or change the document. Reset
+    // it after use
+    public static volatile Consumer<Blob> onOCR;
 
     protected String text;
 
@@ -100,6 +105,10 @@ public class MockOCRProvider implements OCRProvider {
                 Thread.currentThread().interrupt();
                 throw new NuxeoException(e);
             }
+        }
+        var hook = onOCR;
+        if (hook != null) {
+            hook.accept(blob);
         }
         String languages = options.languages() == null ? DEFAULT_LANGUAGES : options.languages();
         Blob pdf = options.searchablePdf() ? Blobs.createBlob(PDF_CONTENT, "application/pdf") : null;

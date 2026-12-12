@@ -23,6 +23,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeTrue;
 
 import java.io.IOException;
@@ -35,6 +36,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.nuxeo.ecm.core.api.Blob;
 import org.nuxeo.ecm.core.api.Blobs;
+import org.nuxeo.ecm.core.api.NuxeoException;
 import org.nuxeo.ecm.core.api.impl.blob.AbstractBlob;
 import org.nuxeo.ecm.core.api.blobholder.SimpleBlobHolder;
 import org.nuxeo.ecm.core.convert.api.ConversionService;
@@ -227,9 +229,38 @@ public class TestOCRFulltextConverter {
 
     @Test
     @WithFrameworkProperty(name = OCRFulltextConverter.PROP_ENABLED, value = "true")
-    @WithFrameworkProperty(name = OCRService.DEFAULT_PROVIDER_PROPERTY, value = "nope")
     public void testEnabledOcrFailureDoesNotBreakIndexing() throws Exception {
-        // The default provider does not exist: the OCR fails, the fulltext is just empty
-        assertEquals("", fulltext(OCRTestUtils.imageBlob("ignored")));
+        /*
+         * The OCR fails, the fulltext is just empty. Not done by setting another default provider here: overriding a
+         * class-level @WithFrameworkProperty in a method removes the property for the next methods (harness bug).
+         */
+        MockOCRProvider.onOCR = blob -> {
+            throw new NuxeoException("OCR failed");
+        };
+        try {
+            assertEquals("", fulltext(OCRTestUtils.imageBlob("failure")));
+        } finally {
+            MockOCRProvider.onOCR = null;
+        }
+    }
+
+    @Test
+    @WithFrameworkProperty(name = OCRFulltextConverter.PROP_ENABLED, value = "true")
+    public void testEnabledInterruptedOCRIsRethrown() throws Exception {
+        // The interruption is only in the cause: the interrupt status is set again
+        MockOCRProvider.onOCR = blob -> {
+            throw new NuxeoException("OCR failed", new InterruptedException());
+        };
+        try {
+            // A blob of its own: the conversion service caches the results by digest
+            fulltext(OCRTestUtils.imageBlob("interrupted"));
+            fail("An interrupted OCR must not be indexed as an empty text");
+        } catch (NuxeoException e) {
+            // Also clears the interrupt status, for the next tests
+            assertTrue(Thread.interrupted());
+        } finally {
+            MockOCRProvider.onOCR = null;
+            Thread.interrupted();
+        }
     }
 }

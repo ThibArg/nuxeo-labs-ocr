@@ -27,6 +27,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.nuxeo.common.utils.DurationUtils;
+import org.nuxeo.common.utils.ExceptionUtils;
 import org.nuxeo.ecm.core.api.Blob;
 import org.nuxeo.ecm.core.api.Blobs;
 import org.nuxeo.ecm.core.api.NuxeoException;
@@ -124,6 +125,11 @@ public class OCRFulltextConverter implements Converter {
                         result.pageCount(), result.durationMs());
             }
         } catch (NuxeoException e) {
+            if (Thread.currentThread().isInterrupted() || ExceptionUtils.hasInterruptedCause(e)) {
+                // The extraction is interrupted (node stopping): an empty text must not be indexed
+                Thread.currentThread().interrupt();
+                throw e;
+            }
             log.warn("OCR failed for the fulltext of blob: {}, after {} ms", blob.getFilename(),
                     System.currentTimeMillis() - start, e);
         }

@@ -321,7 +321,7 @@ nuxeo.labs.ocr.automatic.enabled=true
 - Storing the result is not a user change: no new version, `dc:modified` and `dc:lastContributor` are not changed, no audit entry (unless you ask for one, see [Audit Entry](#audit-entry)).
 - When a file is replaced or removed, its previous result is removed in the same save (and the facet with the last result): a stored text never describes an older file.
 - Proxies and versions are ignored.
-- An OCR failure is logged as a warning and the document is left as it is.
+- An OCR failure is logged as a warning and the document is left as it is. When the OCR is interrupted because Nuxeo is stopping, the work is not marked as done: it runs again after the restart.
 
 ### The `ocr` Schema
 
@@ -497,7 +497,7 @@ When enabled, the fulltext extraction of Nuxeo:
 
 The text is only given to the search of Nuxeo: it is not stored in a field of the document, and you cannot read it or use it.
 
-It uses the default provider and its default languages. An OCR failure is logged and never blocks the indexing.
+It uses the default provider and its default languages. An OCR failure is logged and never blocks the indexing. When Nuxeo stops during the OCR, the extraction is interrupted instead of indexing an empty text.
 
 The OCR runs inside the transaction of the text extraction, so it is bounded: at most 30 pages (`nuxeo.labs.ocr.fulltext.max.pages`), no new page started after 120 seconds (`nuxeo.labs.ocr.fulltext.max.duration`), and it always ends at least one minute before the transaction times out. Only the pages OCRed are indexed (an INFO line is logged when a file is cut). With less than 10 seconds left in the transaction, the file is not OCRed (WARN). For long scans you need to search entirely, use the [automatic OCR](#automatic-ocr).
 

@@ -49,6 +49,7 @@ import java.util.Objects;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.nuxeo.common.utils.ExceptionUtils;
 import org.nuxeo.ecm.core.api.Blob;
 import org.nuxeo.ecm.core.api.CoreInstance;
 import org.nuxeo.ecm.core.api.CoreSession;
@@ -141,6 +142,11 @@ public class OCRDocumentProcessor {
                 try {
                     done.add(new Done(candidate, ocrService.ocr(candidate.blob(), OCROptions.DEFAULT)));
                 } catch (NuxeoException e) {
+                    if (Thread.currentThread().isInterrupted() || ExceptionUtils.hasInterruptedCause(e)) {
+                        // The node is stopping: the work must end as interrupted (run again later), not as done
+                        Thread.currentThread().interrupt();
+                        throw e;
+                    }
                     log.warn("OCR failed for document {}, {}", docId, candidate.xpath(), e);
                 }
             }
