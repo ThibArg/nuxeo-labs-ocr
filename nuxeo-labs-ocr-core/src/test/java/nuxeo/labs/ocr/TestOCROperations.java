@@ -21,12 +21,17 @@ package nuxeo.labs.ocr;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.io.Serializable;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import jakarta.inject.Inject;
 
@@ -42,16 +47,19 @@ import org.nuxeo.ecm.core.api.Blobs;
 import org.nuxeo.ecm.core.api.CoreSession;
 import org.nuxeo.ecm.core.api.DocumentModel;
 import org.nuxeo.ecm.core.api.NuxeoException;
+import org.nuxeo.runtime.api.Framework;
 import org.nuxeo.runtime.test.runner.Deploy;
 import org.nuxeo.runtime.test.runner.Features;
 import org.nuxeo.runtime.test.runner.FeaturesRunner;
 import org.nuxeo.runtime.test.runner.WithFrameworkProperty;
+import org.nuxeo.runtime.transaction.TransactionHelper;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import nuxeo.labs.ocr.automation.OCRExtractTextOp;
 import nuxeo.labs.ocr.automation.OCRGetInfoOp;
+import nuxeo.labs.ocr.automation.OCROperationHelper;
 import nuxeo.labs.ocr.automation.OCRToSearchablePdfOp;
 
 /**
@@ -110,6 +118,10 @@ public class TestOCROperations {
         // The provider-specific parameters reached the provider, and no PDF was asked
         assertEquals("6", MockOCRProvider.lastOptions.parameters().get("psm"));
         assertFalse(MockOCRProvider.lastOptions.searchablePdf());
+        // The OCR ends before the request transaction times out
+        Duration timeLimit = MockOCRProvider.lastOptions.timeLimit();
+        assertNotNull(timeLimit);
+        assertTrue(timeLimit.toSeconds() <= TransactionHelper.getTransactionTimeToLive() - 60);
     }
 
     @Test
@@ -161,6 +173,35 @@ public class TestOCROperations {
         assertEquals("application/pdf", result.getMimeType());
         assertEquals(MockOCRProvider.PDF_CONTENT, result.getString());
         assertTrue(MockOCRProvider.lastOptions.searchablePdf());
+        // A searchable PDF cut by a time limit would miss pages without telling it
+        assertNull(MockOCRProvider.lastOptions.timeLimit());
+    }
+
+    @Test
+    @WithFrameworkProperty(name = OCROperationHelper.PROP_SYNC_MAX_CONCURRENT, value = "1")
+    @WithFrameworkProperty(name = OCROperationHelper.PROP_SYNC_WAIT, value = "1s")
+    public void testTooManyConcurrentOCRs() throws Exception {
+        MockOCRProvider.started = new CountDownLatch(1);
+        MockOCRProvider.release = new CountDownLatch(1);
+        Blob blob = pdf();
+        var running = new Thread(() -> OCROperationHelper.ocr(Framework.getService(OCRService.class),
+                MockOCRProvider.NAME, blob, OCROptions.DEFAULT));
+        try {
+            running.start();
+            assertTrue(MockOCRProvider.started.await(10, TimeUnit.SECONDS));
+
+            var e = assertThrows(NuxeoException.class, () -> run(OCRExtractTextOp.ID, pdf(), mockParams()));
+            assertEquals(503, e.getStatusCode());
+            e = assertThrows(NuxeoException.class, () -> run(OCRToSearchablePdfOp.ID, pdf(), mockParams()));
+            assertEquals(503, e.getStatusCode());
+        } finally {
+            MockOCRProvider.release.countDown();
+            running.join(10_000);
+            MockOCRProvider.started = null;
+            MockOCRProvider.release = null;
+        }
+        // The OCR that ended released its place
+        assertEquals("application/json", run(OCRExtractTextOp.ID, pdf(), mockParams()).getMimeType());
     }
 
     @Test

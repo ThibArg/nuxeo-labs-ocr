@@ -32,13 +32,14 @@ import org.nuxeo.ecm.core.api.Blobs;
 import org.nuxeo.ecm.core.api.DocumentModel;
 
 import nuxeo.labs.ocr.OCRService;
+import nuxeo.labs.ocr.OCRTimeLimits;
 
 /**
  * Extracts the text of a PDF or an image by OCR.
  *
  * @since 2025.1
  */
-@Operation(id = OCRExtractTextOp.ID, category = Constants.CAT_CONVERSION, label = "OCR: Extract Text", description = "Runs an OCR on the input blob (or on the blob of the input document, at xpath) and returns the result as a blob. With format=json (default), the blob is a JSON object with the fields provider, languages, pageCount, truncated (true when the provider stopped before the end of the document), durationMs and text. With format=text, it is the plain text. provider is the name of the OCR provider (the default one if empty). languages depends on the provider; for Tesseract, join the codes with + (eng+fra). When empty, the provider uses its default. parameters holds provider-specific values (Tesseract: dpi, psm).")
+@Operation(id = OCRExtractTextOp.ID, category = Constants.CAT_CONVERSION, label = "OCR: Extract Text", description = "Runs an OCR on the input blob (or on the blob of the input document, at xpath) and returns the result as a blob. With format=json (default), the blob is a JSON object with the fields provider, languages, pageCount, truncated (true when the provider stopped before the end of the document: page limit, or the OCR had to end before the request times out), durationMs and text. With format=text, it is the plain text. provider is the name of the OCR provider (the default one if empty). languages depends on the provider; for Tesseract, join the codes with + (eng+fra). When empty, the provider uses its default. parameters holds provider-specific values (Tesseract: dpi, psm). The OCR runs in the request: the number of OCRs run at the same time by this operation and OCR.ToSearchablePDF is limited per server (nuxeo.labs.ocr.sync.max.concurrent), above which the call fails with a 503 status. Use OCR.ProcessDocuments for long documents.")
 public class OCRExtractTextOp {
 
     public static final String ID = "OCR.ExtractText";
@@ -72,7 +73,10 @@ public class OCRExtractTextOp {
 
     @OperationMethod
     public Blob run(Blob blob) {
-        var result = ocrService.ocr(provider, blob, OCROperationHelper.options(languages, false, parameters));
+        // Ends before the request transaction times out: the text of the pages done is returned, flagged truncated
+        var options = OCROperationHelper.options(languages, false, parameters)
+                                        .withTimeLimit(OCRTimeLimits.beforeTransactionTimeout());
+        var result = OCROperationHelper.ocr(ocrService, provider, blob, options);
         if (FORMAT_TEXT.equalsIgnoreCase(format)) {
             return Blobs.createBlob(result.text());
         }

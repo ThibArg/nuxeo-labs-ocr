@@ -157,11 +157,14 @@ All the properties are optional, have default values and are set in `nuxeo.conf`
 | `nuxeo.labs.ocr.tesseract.languages` | `eng+fra` | Default language(s) of the Tesseract provider. |
 | `nuxeo.labs.ocr.tesseractdata.dir` | _(empty)_ | Folder holding the `.traineddata` files. When empty, Tesseract uses its own folder. |
 | `nuxeo.labs.ocr.tesseract.dpi` | `300` | Resolution used to convert the PDF pages to images (72 to 600). |
+| `nuxeo.labs.ocr.tesseract.max.dpi` | `400` | Highest `dpi` a caller can pass in `parameters` (72 to 600). A higher value is rejected. Does not apply to `nuxeo.labs.ocr.tesseract.dpi`. |
 | `nuxeo.labs.ocr.tesseract.psm` | `3` | Tesseract page segmentation mode (0 to 13). 3 is the automatic mode. |
 | `nuxeo.labs.ocr.tesseract.max.pages` | `200` | Maximum number of PDF or TIFF pages to OCR, from the first one. 0 means all the pages. The result of a longer document is flagged `truncated`. |
 | `nuxeo.labs.ocr.tesseract.chunk.pages` | `10` | Number of pages converted to images and OCRed at a time. The disk space used by an OCR is that of this number of page images. |
 | `nuxeo.labs.ocr.tesseract.timeout` | `1800s` | Time limit of one command (`30m` also works). Read at startup. |
 | `nuxeo.labs.ocr.tesseract.threads` | `1` | Threads used by one Tesseract process. Read at startup. |
+| `nuxeo.labs.ocr.sync.max.concurrent` | `2` | Maximum number of OCRs run at the same time by `OCR.ExtractText` and `OCR.ToSearchablePDF`, per Nuxeo node. 0 means no limit. |
+| `nuxeo.labs.ocr.sync.wait` | `10s` | How long a call to these operations waits for a running OCR to end, when the limit is reached, before failing with a 503 status. |
 | `nuxeo.labs.ocr.automatic.enabled` | `false` | OCR documents automatically when their file is created or replaced. Read at startup. See [Automatic OCR](#automatic-ocr), and [which one to use](#automatic-ocr-vs-fulltext). |
 | `nuxeo.labs.ocr.automatic.pictures.enabled` | `false` | With the automatic OCR, OCR the Picture documents from one of their views. Read at startup. See [Picture Documents](#picture-documents). |
 | `nuxeo.labs.ocr.automatic.threads` | `2` | Number of automatic OCRs running at the same time, per Nuxeo node. Read at startup. |
@@ -184,7 +187,7 @@ Input: a blob, or a document. Output: a blob holding the result.
 | --- | --- |
 | `provider` | Name of the OCR provider. Optional, the default provider if empty. |
 | `languages` | Language(s) of the content. Optional, the default languages of the provider if empty. |
-| `parameters` | Provider-specific values. Optional. For Tesseract: `dpi` and `psm`. |
+| `parameters` | Provider-specific values. Optional. For Tesseract: `dpi` (up to `nuxeo.labs.ocr.tesseract.max.dpi`) and `psm`. |
 | `xpath` | When the input is a document, the field holding the blob. Optional, `file:content` by default. |
 | `format` | `json` (default) or `text`. |
 
@@ -201,7 +204,9 @@ With `format=json`, the blob holds:
 }
 ```
 
-`truncated` is `true` when the OCR stopped before the end of the document: page limit reached, or a failure after the first pages (logged, the text then holds the pages OCRed before it). A searchable PDF is never returned with missing pages: the call fails.
+`truncated` is `true` when the OCR stopped before the end of the document: page limit reached, no time left before the request times out (the OCR starts no new page one minute before), or a failure after the first pages (logged, the text then holds the pages OCRed before it). A searchable PDF is never returned with missing pages: the call fails.
+
+The OCR runs in the request. At most `nuxeo.labs.ocr.sync.max.concurrent` OCRs (2 by default) run at the same time on a Nuxeo node, for this operation and `OCR.ToSearchablePDF` together: above, the call waits up to `nuxeo.labs.ocr.sync.wait` (10 seconds), then fails with a 503 status. Retry later, or use `OCR.ProcessDocuments` and the [automatic OCR](#automatic-ocr) for long documents and volumes.
 
 Example, in Automation Scripting:
 
@@ -221,7 +226,7 @@ function run(input, params) {
 
 Input: a blob, or a document. Output: a PDF blob with the page images and an invisible text layer, so the text can be searched, selected and copied. The input is not modified.
 
-Same parameters as `OCR.ExtractText`, without `format`.
+Same parameters as `OCR.ExtractText`, without `format`, and the same limit on the OCRs run at the same time. There is no time limit: a long document can make the request time out, use `OCR.ProcessDocuments` and the automatic OCR for those.
 
 ```javascript
 function run(input, params) {
@@ -568,7 +573,7 @@ A provider is a class implementing `nuxeo.labs.ocr.OCRProvider`, registered with
 ## Good to Know
 
 - **Mime types.** The Tesseract provider accepts `application/pdf`, `image/png`, `image/jpeg`, `image/tiff` and `image/bmp`. Convert other formats first (for example with `Blob.ToPDF`). The content of an image must match its type: a PNG named `scan.jpg` and declared `image/jpeg` is rejected.
-- **Synchronous.** `OCR.ExtractText` and `OCR.ToSearchablePDF` run the OCR in the calling thread. For large documents or large volumes, call them from an asynchronous event handler, or use the [Automatic OCR](#automatic-ocr), which runs in the background.
+- **Synchronous.** `OCR.ExtractText` and `OCR.ToSearchablePDF` run the OCR in the calling thread, inside its transaction, and only `nuxeo.labs.ocr.sync.max.concurrent` at a time per node (503 above). An asynchronous event handler does not change that: it also runs in a transaction. For large documents or large volumes, use the [Automatic OCR](#automatic-ocr) or `OCR.ProcessDocuments`, which run in the background, outside any transaction.
 - **Searchable PDF size.** Pages are embedded as JPEG images at the configured resolution: the result can be bigger than the original PDF.
 - **Permissions.** Any user allowed to call Automation can call the operations, which use CPU. Restrict them if needed, as for any operation.
 - **Overriding the commands.** The command lines (`ocr-tesseract`, `ocr-tesseract-list-langs`, `ocr-pdftoppm`, `ocr-pdfinfo`, `ocr-pdfunite`, `ocr-tiff-split`, `ocr-tiff-pages`) are regular `CommandLineExecutor` contributions and can be overridden, for example to set an absolute path.

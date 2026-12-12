@@ -417,4 +417,22 @@ public class TestTesseractOCRProvider {
         assertThrows(NuxeoException.class,
                 () -> provider.ocr(blob, new OCROptions("eng", false, Map.of("dpi", "5000"))));
     }
+
+    @Test
+    public void testDpiAboveMaxDpiIsRejected() throws Exception {
+        Blob blob = OCRTestUtils.imageBlob(TEXT_1);
+        var e = assertThrows(NuxeoException.class,
+                () -> provider.ocr(blob, new OCROptions("eng", false, Map.of("dpi", "500"))));
+        assertEquals(400, e.getStatusCode());
+        assertTrue(e.getMessage(), e.getMessage().contains(TesseractOCRProvider.PROP_MAX_DPI));
+    }
+
+    @Test
+    @WithFrameworkProperty(name = TesseractOCRProvider.PROP_MAX_DPI, value = "600")
+    public void testMaxDpiIsConfigurable() throws Exception {
+        assumeTesseract();
+        OCRResult result = provider.ocr(OCRTestUtils.imageBlob(TEXT_1),
+                new OCROptions("eng", false, Map.of("dpi", "500")));
+        assertTrue(result.text(), result.text().contains(TEXT_1));
+    }
 }

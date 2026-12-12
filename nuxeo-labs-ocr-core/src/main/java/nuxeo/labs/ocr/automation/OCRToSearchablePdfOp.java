@@ -36,7 +36,7 @@ import nuxeo.labs.ocr.OCRService;
  *
  * @since 2025.1
  */
-@Operation(id = OCRToSearchablePdfOp.ID, category = Constants.CAT_CONVERSION, label = "OCR: To Searchable PDF", description = "Runs an OCR on the input blob (or on the blob of the input document, at xpath) and returns a searchable PDF: the page images plus an invisible text layer. The input document is not modified. provider is the name of the OCR provider (the default one if empty). languages depends on the provider; for Tesseract, join the codes with + (eng+fra). When empty, the provider uses its default. parameters holds provider-specific values (Tesseract: dpi, psm).")
+@Operation(id = OCRToSearchablePdfOp.ID, category = Constants.CAT_CONVERSION, label = "OCR: To Searchable PDF", description = "Runs an OCR on the input blob (or on the blob of the input document, at xpath) and returns a searchable PDF: the page images plus an invisible text layer. The input document is not modified. provider is the name of the OCR provider (the default one if empty). languages depends on the provider; for Tesseract, join the codes with + (eng+fra). When empty, the provider uses its default. parameters holds provider-specific values (Tesseract: dpi, psm). The OCR runs in the request: the number of OCRs run at the same time by this operation and OCR.ExtractText is limited per server (nuxeo.labs.ocr.sync.max.concurrent), above which the call fails with a 503 status.")
 public class OCRToSearchablePdfOp {
 
     public static final String ID = "OCR.ToSearchablePDF";
@@ -63,7 +63,9 @@ public class OCRToSearchablePdfOp {
 
     @OperationMethod
     public Blob run(Blob blob) {
-        var result = ocrService.ocr(provider, blob, OCROperationHelper.options(languages, true, parameters));
+        // No time limit: a searchable PDF missing pages would not tell it
+        var result = OCROperationHelper.ocr(ocrService, provider, blob,
+                OCROperationHelper.options(languages, true, parameters));
         if (result.searchablePdf() == null) {
             throw new NuxeoException("The OCR provider " + result.provider() + " did not return a searchable PDF");
         }

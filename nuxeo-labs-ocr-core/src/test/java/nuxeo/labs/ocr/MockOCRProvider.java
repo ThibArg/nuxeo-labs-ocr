@@ -20,10 +20,13 @@
 package nuxeo.labs.ocr;
 
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.nuxeo.ecm.core.api.Blob;
 import org.nuxeo.ecm.core.api.Blobs;
+import org.nuxeo.ecm.core.api.NuxeoException;
 
 /**
  * Provider that runs no OCR: it returns the text of its contribution, followed by the languages it was called with.
@@ -51,6 +54,11 @@ public class MockOCRProvider implements OCRProvider {
 
     // When set, the text of the results. Reset it after use
     public static volatile String fixedText;
+
+    // When set, ocr() counts down started, then waits for release (30 s at most). Reset them after use
+    public static volatile CountDownLatch started;
+
+    public static volatile CountDownLatch release;
 
     protected String text;
 
@@ -84,6 +92,15 @@ public class MockOCRProvider implements OCRProvider {
         lastOptions = options;
         lastBlob = blob;
         CALLS.incrementAndGet();
+        if (started != null && release != null) {
+            started.countDown();
+            try {
+                release.await(30, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new NuxeoException(e);
+            }
+        }
         String languages = options.languages() == null ? DEFAULT_LANGUAGES : options.languages();
         Blob pdf = options.searchablePdf() ? Blobs.createBlob(PDF_CONTENT, "application/pdf") : null;
         String result = fixedText == null ? text + " " + languages : fixedText;

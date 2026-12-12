@@ -92,6 +92,18 @@ public class TesseractOCRProvider implements OCRProvider {
 
     public static final int DEFAULT_DPI = 300;
 
+    protected static final int MIN_DPI = 72;
+
+    protected static final int MAX_DPI = 600;
+
+    /**
+     * Highest {@code dpi} accepted from the {@link OCROptions#parameters()} of a caller (an operation, for example):
+     * the pixels, the disk space and the time of an OCR grow with its square. {@link #PROP_DPI} is not bound by it.
+     */
+    public static final String PROP_MAX_DPI = "nuxeo.labs.ocr.tesseract.max.dpi";
+
+    public static final int DEFAULT_MAX_DPI = 400;
+
     /** Tesseract page segmentation mode. */
     public static final String PROP_PSM = "nuxeo.labs.ocr.tesseract.psm";
 
@@ -214,7 +226,12 @@ public class TesseractOCRProvider implements OCRProvider {
         String mimeType = resolveMimeType(blob);
         checkContent(blob, mimeType);
         String languages = resolveLanguages(options.languages());
-        int dpi = intSetting(options, PARAM_DPI, PROP_DPI, DEFAULT_DPI, 72, 600);
+        int dpi = intSetting(options, PARAM_DPI, PROP_DPI, DEFAULT_DPI, MIN_DPI, MAX_DPI);
+        int maxDpi = maxDpi();
+        if (dpi > maxDpi && StringUtils.isNotBlank(options.parameters().get(PARAM_DPI))) {
+            throw new NuxeoException("The OCR parameter " + PARAM_DPI + " must not exceed " + maxDpi + " ("
+                    + PROP_MAX_DPI + "): " + dpi, SC_BAD_REQUEST);
+        }
         int psm = intSetting(options, PARAM_PSM, PROP_PSM, DEFAULT_PSM, 0, 13);
         int chunkPages = chunkPages();
 
@@ -603,6 +620,10 @@ public class TesseractOCRProvider implements OCRProvider {
 
     protected int maxPages() {
         return Math.max(0, intProperty(PROP_MAX_PAGES, DEFAULT_MAX_PAGES));
+    }
+
+    protected int maxDpi() {
+        return Math.clamp(intProperty(PROP_MAX_DPI, DEFAULT_MAX_DPI), MIN_DPI, MAX_DPI);
     }
 
     /**
