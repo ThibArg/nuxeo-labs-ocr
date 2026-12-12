@@ -19,6 +19,7 @@
  */
 package nuxeo.labs.ocr;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -26,6 +27,7 @@ import static org.junit.Assert.fail;
 import java.io.Serializable;
 import java.nio.channels.ClosedByInterruptException;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.inject.Inject;
 
@@ -75,6 +77,7 @@ public class TestOCRDocumentProcessor {
     @After
     public void tearDown() {
         MockOCRProvider.onOCR = null;
+        MockOCRProvider.fixedText = null;
     }
 
     protected DocumentModel createFile(String name, Blob blob) {
@@ -112,5 +115,34 @@ public class TestOCRDocumentProcessor {
         }
         assertFalse(reload(doc).hasFacet(OCRConstants.FACET_OCR));
         assertTrue(OCRDoneTestListener.EVENTS.isEmpty());
+    }
+
+    @Test
+    public void testResultStoredMeanwhileIsNotStoredAgain() throws Exception {
+        DocumentModel doc = createFile("scan", OCRTestUtils.scannedPdfBlob("ignored"));
+        // Another work OCRs and stores the same blob while this OCR is in progress
+        MockOCRProvider.onOCR = blob -> {
+            MockOCRProvider.onOCR = null;
+            assertEquals(List.of("file:content"), process(doc, null));
+        };
+        assertEquals(List.of(), process(doc, null));
+
+        assertEquals(2, MockOCRProvider.CALLS.get());
+        assertEquals(1, OCRDoneTestListener.EVENTS.size());
+        assertEquals(1, OCRDocumentProcessor.getResults(reload(doc)).size());
+    }
+
+    @Test
+    public void testForcedResultReplacesTheStoredOne() throws Exception {
+        DocumentModel doc = createFile("scan", OCRTestUtils.scannedPdfBlob("ignored"));
+        assertEquals(List.of("file:content"), process(doc, null));
+
+        MockOCRProvider.fixedText = "forced text";
+        assertEquals(List.of("file:content"),
+                OCRDocumentProcessor.process(session.getRepositoryName(), doc.getId(), null, true));
+        List<Map<String, Serializable>> results = OCRDocumentProcessor.getResults(reload(doc));
+        assertEquals(1, results.size());
+        assertEquals("forced text", results.get(0).get(OCRConstants.RESULT_TEXT));
+        assertEquals(2, OCRDoneTestListener.EVENTS.size());
     }
 }

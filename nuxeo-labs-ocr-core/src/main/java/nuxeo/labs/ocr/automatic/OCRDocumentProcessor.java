@@ -117,7 +117,8 @@ public class OCRDocumentProcessor {
      * OCRs the blobs of the document, with the default provider and its default languages.
      *
      * @param xpaths the properties to look at, {@code null} or empty for all the configured ones
-     * @param force when {@code false}, a blob whose result is already stored (same digest) is skipped
+     * @param force when {@code false}, a blob whose result is already stored (same digest) is skipped, also when it
+     *            was stored by another OCR while this one was running
      * @return the XPaths whose result was stored
      */
     public static List<String> process(String repositoryName, String docId, List<String> xpaths, boolean force) {
@@ -161,7 +162,7 @@ public class OCRDocumentProcessor {
 
         // Step 3
         return TransactionHelper.runInTransaction(() -> CoreInstance.doPrivileged(repositoryName,
-                (CoreSession session) -> store(session, docId, done)));
+                (CoreSession session) -> store(session, docId, done, force)));
     }
 
     protected static List<Candidate> findCandidates(CoreSession session, String docId, List<String> xpaths,
@@ -255,7 +256,7 @@ public class OCRDocumentProcessor {
         }
     }
 
-    protected static List<String> store(CoreSession session, String docId, List<Done> done) {
+    protected static List<String> store(CoreSession session, String docId, List<Done> done, boolean force) {
         DocumentModel doc = getDocument(session, docId);
         if (doc == null) {
             return List.of();
@@ -268,6 +269,12 @@ public class OCRDocumentProcessor {
             Blob current = getBlob(doc, xpath);
             if (current == null || !Objects.equals(current.getDigest(), item.candidate().digest())) {
                 log.debug("Document {}, {}: the blob changed during the OCR, result dropped", docId, xpath);
+                continue;
+            }
+            String digest = item.candidate().digest();
+            if (!force && digest != null && digest.equals(getStoredDigest(doc, xpath))) {
+                // Another work OCRed the same blob and stored it while this one was running
+                log.debug("Document {}, {}: already stored by another OCR, result dropped", docId, xpath);
                 continue;
             }
             results.removeIf(result -> xpath.equals(result.get(RESULT_XPATH)));
