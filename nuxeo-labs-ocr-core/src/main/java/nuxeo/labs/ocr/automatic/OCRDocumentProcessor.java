@@ -241,7 +241,7 @@ public class OCRDocumentProcessor {
     protected static boolean hasTextLayer(Blob pdf) {
         try {
             var extracted = OCRPdfTextHelper.extract(new SimpleBlobHolder(pdf), null);
-            return OCRPdfTextHelper.isTextLayer(OCRPdfTextHelper.getText(extracted));
+            return OCRPdfTextHelper.hasTextLayer(extracted);
         } catch (ConversionException e) {
             // Cannot tell (pdftotext missing, damaged PDF, ...): let the OCR decide
             log.debug("Cannot extract the text of the PDF {}", pdf.getFilename(), e);

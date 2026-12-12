@@ -19,7 +19,12 @@
  */
 package nuxeo.labs.ocr;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Reader;
 import java.io.Serializable;
 import java.util.Map;
 
@@ -37,7 +42,8 @@ import org.nuxeo.runtime.api.Framework;
  * <p>
  * The text is extracted with the {@code pdf2text} converter of the platform. A PDF is considered a scan when that
  * text is shorter than {@value #PROP_PDF_MIN_CHARS} characters ({@value #DEFAULT_PDF_MIN_CHARS} by default): a
- * scanned PDF often has a few characters of its own (a page number, a stamp added by the scanner).
+ * scanned PDF often has a few characters of its own (a page number, a stamp added by the scanner). Only the start of
+ * the text is read: a PDF of thousands of pages has a text of several megabytes.
  *
  * @since 2025.1
  */
@@ -78,10 +84,38 @@ public class OCRPdfTextHelper {
     }
 
     /**
-     * @return {@code true} if the text is long enough to consider that its PDF is not a scan
+     * Same result as {@code getText(holder).strip().length() >= minChars}, reading the text only until it can tell.
+     *
+     * @return {@code true} if the text of the holder returned by {@link #extract} is long enough to consider that its
+     *         PDF is not a scan
      */
-    public static boolean isTextLayer(String text) {
-        return text != null && text.strip().length() >= minChars();
+    public static boolean hasTextLayer(BlobHolder holder) {
+        int minChars = minChars();
+        if (minChars <= 0) {
+            return true;
+        }
+        Blob blob = holder == null ? null : holder.getBlob();
+        if (blob == null) {
+            return false;
+        }
+        String encoding = blob.getEncoding() == null ? UTF_8.name() : blob.getEncoding();
+        try (Reader reader = new BufferedReader(new InputStreamReader(blob.getStream(), encoding))) {
+            // Position of the character read, from the first one that is not a whitespace; -1 before it
+            int position = -1;
+            int c;
+            while ((c = reader.read()) != -1) {
+                if (position < 0 && Character.isWhitespace(c)) {
+                    continue;
+                }
+                position++;
+                if (position >= minChars - 1 && !Character.isWhitespace(c)) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (IOException e) {
+            throw new ConversionException("Cannot read the extracted text", e);
+        }
     }
 
     protected static int minChars() {

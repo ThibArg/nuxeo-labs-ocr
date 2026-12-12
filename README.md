@@ -173,7 +173,7 @@ All the properties are optional, have default values and are set in `nuxeo.conf`
 | `nuxeo.labs.ocr.fulltext.enabled` | `false` | OCR scanned PDFs and images for the fulltext index. See [Fulltext Indexing of Scans](#fulltext-indexing-of-scans), and [which one to use](#automatic-ocr-vs-fulltext). |
 | `nuxeo.labs.ocr.fulltext.max.pages` | `30` | With the fulltext option, maximum number of pages OCRed per file, from the first one. 0 leaves `nuxeo.labs.ocr.tesseract.max.pages`. |
 | `nuxeo.labs.ocr.fulltext.max.duration` | `120s` | With the fulltext option, time after which the OCR of a file starts no new page (`2m` also works). |
-| `nuxeo.labs.ocr.pdf.min.chars` | `50` | A PDF whose text is shorter than this is considered a scan and is OCRed. Used by the automatic OCR and by the fulltext option. |
+| `nuxeo.labs.ocr.pdf.min.chars` | `50` | A PDF whose text is shorter than this (whitespace around it not counted) is considered a scan and is OCRed. Only the start of the extracted text is read for this check. Used by the automatic OCR and by the fulltext option. |
 
 ## Automation Operations
 

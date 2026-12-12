@@ -90,7 +90,7 @@ Opt-in (`nuxeo.labs.ocr.automatic.enabled`, or a contribution to `automatic`). F
 - The `automatic` descriptor has a single id: a contribution **replaces** the previous one, lists are not merged. Empty lists mean defaults (PDF, `file:content`, all documents, views `OriginalJpeg` then `FullHD`). `doc-type` is an exact match. `doc-type` and `facet` are combined with OR (type listed, or any of the facets), in `OCRAutomaticConfiguration.accepts`, the single filter used by both listeners and the processor. A document that no longer matches (facet removed) is ignored: its result is not cleaned up, on purpose. No wildcard XPath.
 - `OCRAutomaticConfiguration` is built once in `OCRServiceImpl.start()`. `enabled` only governs the listeners: `OCR.ProcessDocuments` uses the rest of the configuration even when it is off.
 - The bulk action only **schedules one `OCRWork` per document**, so the `ocr` queue is the single concurrency cap. The bulk command is therefore completed when the works are scheduled, not when the OCRs are done.
-- `OCRPdfTextHelper` holds the "this PDF already has text" check (`nuxeo.labs.ocr.pdf.min.chars`), shared by the converter and the processor.
+- `OCRPdfTextHelper` holds the "this PDF already has text" check (`nuxeo.labs.ocr.pdf.min.chars`), shared by the converter and the processor. `hasTextLayer` streams the `pdf2text` output and stops once it can tell (same result as `strip().length() >= minChars`): do not load the whole text for this check, it can be megabytes (RES-05 of the review). `pdf2text` itself still converts the whole PDF.
 
 ### Picture documents
 
@@ -133,7 +133,7 @@ The `ocrDone` row:
 | --- | --- | --- |
 | `TestOCRService` | No | Provider registry, default provider, disabling a provider |
 | `TestOCROperations` | No | The three operations, against `MockOCRProvider`; time limit of `ExtractText` only; 503 when `sync.max.concurrent` is reached (`MockOCRProvider.started`/`release` hold an OCR), then the place is released |
-| `TestOCRFulltextConverter` | No (needs `pdftotext` for the PDF cases) | Enabled/disabled paths, through `any2text`; `ocrFulltext` wins over the `pdf2text` of `nuxeo-platform-convert`; page and time limits, no OCR near the transaction timeout |
+| `TestOCRFulltextConverter` | No (needs `pdftotext` for the PDF cases) | Enabled/disabled paths, through `any2text`; `ocrFulltext` wins over the `pdf2text` of `nuxeo-platform-convert`; page and time limits, no OCR near the transaction timeout; text-layer threshold, and only the start of the text is read |
 | `TestTesseractOCRProvider` | Yes (and ImageMagick for the TIFF cases) | The real pipeline: image, PDF, multi-page TIFF, searchable PDF, languages, page and time limits, `max.dpi`, chunks (order, merged PDF, failed chunk); content check and list file; one end-to-end automatic OCR |
 | `TestOCRAutomatic` | No (needs `pdftotext` for the text PDF case) | Listener, work and processor, against `MockOCRProvider`: what is OCRed, what is not, silent save, replaced and removed blobs, `ocrDone`, text cap and `truncated` flag |
 | `TestOCRAutomaticConfiguration` | No | Disabled by default, contribution replacing the default one, document type and facet filters (OR), Picture defaults |
