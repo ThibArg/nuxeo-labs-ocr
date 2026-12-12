@@ -62,6 +62,10 @@ public interface OCRProvider {
 
     /**
      * Runs the OCR on the blob.
+     * <p>
+     * A provider must honor {@link OCROptions#maxPages()} and, as far as it can, {@link OCROptions#timeLimit()}: when
+     * it stops before the end of the document, it returns the pages processed in a {@link OCRResult#truncated()
+     * truncated} result.
      *
      * @throws org.nuxeo.ecm.core.api.NuxeoException if the blob is not supported or the OCR failed
      */

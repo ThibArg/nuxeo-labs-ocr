@@ -19,6 +19,7 @@
  */
 package nuxeo.labs.ocr;
 
+import java.time.Duration;
 import java.util.Map;
 
 /**
@@ -28,15 +29,29 @@ import java.util.Map;
  *            When {@code null} or blank, the provider uses its configured default
  * @param searchablePdf when {@code true}, the provider also returns a searchable PDF (image + invisible text layer)
  * @param parameters provider-specific parameters (for Tesseract: {@code dpi}, {@code psm}). Never {@code null}
+ * @param maxPages maximum number of pages to OCR, from the first one. 0 (or less) leaves the provider's own limit; the
+ *            provider applies the lower of the two
+ * @param timeLimit duration after which the provider starts no new page, {@code null} for none. Best effort: the
+ *            pages under way are finished, and the first page is always processed. Zero or less is read as zero
  * @since 2025.1
  */
-public record OCROptions(String languages, boolean searchablePdf, Map<String, String> parameters) {
+public record OCROptions(String languages, boolean searchablePdf, Map<String, String> parameters, int maxPages,
+        Duration timeLimit) {
 
     /** Text only, with the default languages of the provider. */
     public static final OCROptions DEFAULT = new OCROptions(null, false, Map.of());
 
     public OCROptions {
         parameters = parameters == null ? Map.of() : Map.copyOf(parameters);
+        maxPages = Math.max(0, maxPages);
+        timeLimit = timeLimit != null && timeLimit.isNegative() ? Duration.ZERO : timeLimit;
+    }
+
+    /**
+     * Options without page or time limit other than the provider's own.
+     */
+    public OCROptions(String languages, boolean searchablePdf, Map<String, String> parameters) {
+        this(languages, searchablePdf, parameters, 0, null);
     }
 
     /**
@@ -51,5 +66,19 @@ public record OCROptions(String languages, boolean searchablePdf, Map<String, St
      */
     public static OCROptions searchablePdf(String languages) {
         return new OCROptions(languages, true, Map.of());
+    }
+
+    /**
+     * @return a copy of these options with the given maximum number of pages
+     */
+    public OCROptions withMaxPages(int maxPages) {
+        return new OCROptions(languages, searchablePdf, parameters, maxPages, timeLimit);
+    }
+
+    /**
+     * @return a copy of these options with the given time limit
+     */
+    public OCROptions withTimeLimit(Duration timeLimit) {
+        return new OCROptions(languages, searchablePdf, parameters, maxPages, timeLimit);
     }
 }

@@ -33,6 +33,7 @@ import java.io.Serializable;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -209,6 +210,35 @@ public class TestTesseractOCRProvider {
     public void testMaxPagesTiff() throws Exception {
         assumeTiffSplit();
         OCRResult result = provider.ocr(OCRTestUtils.tiffBlob(TEXT_1, TEXT_2), OCROptions.text("eng"));
+        assertEquals(1, result.pageCount());
+        assertTrue(result.truncated());
+        assertTrue(result.text(), result.text().contains(TEXT_1));
+        assertEquals(-1, result.text().indexOf(TEXT_2));
+    }
+
+    @Test
+    public void testMaxPagesOption() throws Exception {
+        assumeTesseract();
+        // Lower than the limit of nuxeo.conf (200 by default): the limit of the call wins
+        OCRResult result = provider.ocr(OCRTestUtils.scannedPdfBlob(TEXT_1, TEXT_2),
+                OCROptions.text("eng").withMaxPages(1));
+        assertEquals(1, result.pageCount());
+        assertTrue(result.truncated());
+        assertEquals(-1, result.text().indexOf(TEXT_2));
+    }
+
+    @Test
+    public void testTimeLimit() throws Exception {
+        assumeTesseract();
+        Blob blob = OCRTestUtils.scannedPdfBlob(TEXT_1, TEXT_2, TEXT_3);
+        // Enough time: the first page alone, then the others
+        OCRResult result = provider.ocr(blob, OCROptions.text("eng").withTimeLimit(Duration.ofMinutes(5)));
+        assertEquals(3, result.pageCount());
+        assertFalse(result.truncated());
+        assertTrue(result.text(), result.text().contains(TEXT_3));
+
+        // The first page is always OCRed, the next one is not expected to end in time
+        result = provider.ocr(blob, OCROptions.text("eng").withTimeLimit(Duration.ofMillis(1)));
         assertEquals(1, result.pageCount());
         assertTrue(result.truncated());
         assertTrue(result.text(), result.text().contains(TEXT_1));

@@ -26,6 +26,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HexFormat;
@@ -63,8 +64,9 @@ import nuxeo.labs.ocr.OCRResult;
  * (poppler-utils, part of the Nuxeo Docker image), and a TIFF is split, one image per page, with ImageMagick (also part
  * of the image). Tesseract always reads a list of images written by this provider, never the caller's file itself.
  * <p>
- * The pages are processed by chunks of {@link #PROP_CHUNK_PAGES} pages, up to {@link #PROP_MAX_PAGES}: the texts of
- * the chunks are appended, and their searchable PDFs, on request, are merged with {@code pdfunite} (poppler-utils).
+ * The pages are processed by chunks of {@link #PROP_CHUNK_PAGES} pages, up to {@link #PROP_MAX_PAGES} and to the
+ * limits of the call: the texts of the chunks are appended, and their searchable PDFs, on request, are merged with
+ * {@code pdfunite} (poppler-utils). With a time limit, no chunk is started that is not expected to end in time.
  * <p>
  * The commands are declared in {@code OSGI-INF/ocr-tesseract-contrib.xml} and can be overridden there. The
  * configuration is read from nuxeo.conf at each call, see the {@code PROP_} constants.
@@ -222,8 +224,9 @@ public class TesseractOCRProvider implements OCRProvider {
             var job = new Job(source.getFile().toPath(), mimeType, languages, dpi, psm, options.searchablePdf(),
                     workDir);
             int total = countPages(job);
-            int maxPages = maxPages();
+            int maxPages = maxPages(options);
             int toProcess = maxPages > 0 ? Math.min(total, maxPages) : total;
+            long deadline = deadline(start, options.timeLimit());
 
             /*
              * The pages are rasterized and OCRed by chunks: the work folder never holds more than one chunk of page
@@ -233,8 +236,15 @@ public class TesseractOCRProvider implements OCRProvider {
             var text = new StringBuilder();
             var parts = new ArrayList<Path>();
             int done = 0;
+            long chunksStart = System.currentTimeMillis();
             while (done < toProcess) {
-                int last = Math.min(toProcess, done + chunkPages);
+                int size = nextChunkSize(chunkPages, toProcess - done, done, chunksStart, deadline);
+                if (size == 0) {
+                    log.debug("OCR stopped by the time limit after page {} of {} for the blob: {}", done, total,
+                            blob.getFilename());
+                    break;
+                }
+                int last = done + size;
                 try {
                     text.append(ocrChunk(job, done + 1, last, parts));
                 } catch (NuxeoException | IOException e) {
@@ -259,6 +269,37 @@ public class TesseractOCRProvider implements OCRProvider {
             if (workDir != null) {
                 FileUtils.deleteQuietly(workDir.toFile());
             }
+        }
+    }
+
+    /**
+     * @return the number of pages of the next chunk, 0 to stop. With a time limit, the first chunk is a single page,
+     *         and the next ones hold only the pages expected to end in time, from the average time of the pages done
+     */
+    protected int nextChunkSize(int chunkPages, int left, int done, long chunksStart, long deadline) {
+        int size = Math.min(chunkPages, left);
+        if (deadline == Long.MAX_VALUE) {
+            return size;
+        }
+        if (done == 0) {
+            return 1;
+        }
+        long now = System.currentTimeMillis();
+        long perPage = Math.max(1, (now - chunksStart) / done);
+        return (int) Math.min(size, Math.max(0, (deadline - now) / perPage));
+    }
+
+    /**
+     * @return the time, in milliseconds, after which no new page is started, {@link Long#MAX_VALUE} for no limit
+     */
+    protected static long deadline(long start, Duration timeLimit) {
+        if (timeLimit == null) {
+            return Long.MAX_VALUE;
+        }
+        try {
+            return Math.addExact(start, timeLimit.toMillis());
+        } catch (ArithmeticException e) {
+            return Long.MAX_VALUE;
         }
     }
 
@@ -562,6 +603,15 @@ public class TesseractOCRProvider implements OCRProvider {
 
     protected int maxPages() {
         return Math.max(0, intProperty(PROP_MAX_PAGES, DEFAULT_MAX_PAGES));
+    }
+
+    /**
+     * @return the lower of the limit of the call and the limit of nuxeo.conf, 0 when neither is set
+     */
+    protected int maxPages(OCROptions options) {
+        int configured = maxPages();
+        int requested = options.maxPages();
+        return configured == 0 || requested == 0 ? Math.max(configured, requested) : Math.min(configured, requested);
     }
 
     protected int chunkPages() {

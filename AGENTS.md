@@ -33,6 +33,7 @@ Java package: `nuxeo.labs.ocr`. Core bundle SymbolicName: `nuxeo.labs.ocr.nuxeo-
 
 - Anything engine-specific (dpi, page segmentation mode, ...) travels in `OCROptions.parameters()` / the `parameters` operation parameter, and is interpreted by the provider. Do not add engine-specific fields to `OCROptions` or parameters to the operations.
 - The syntax of `languages` belongs to the provider (`eng+fra` is Tesseract's). The service passes it through untouched.
+- `OCROptions.maxPages` and `timeLimit` are the provider-agnostic limits of a call; a provider applies the lower of `maxPages` and its own limit, honors `timeLimit` as best it can (Tesseract: no chunk started that is not expected to end in time; the first page always runs) and sets `OCRResult.truncated`.
 - One provider instance is shared by all threads: providers must be stateless or thread-safe.
 - The default provider is the nuxeo.conf property `nuxeo.labs.ocr.default.provider` (default `tesseract`), read at each call.
 - A provider that cannot be instantiated is logged and skipped; it must never prevent Nuxeo from starting.
@@ -61,6 +62,7 @@ Nuxeo's fulltext extraction calls `any2text`, which picks **the last registered 
 - `pdf2text` is registered by **two** components: `org.nuxeo.ecm.core.convert.plugins` and `org.nuxeo.ecm.platform.convert.plugins` (`nuxeo-platform-convert`, always on a server). Registering a converter again merges the descriptors and puts it back last for its mime types, so `ocr-fulltext-contrib.xml` **requires both**. With only the first one, `pdf2text` won on a real server and PDFs were never OCRed.
 - It is therefore **always in the path of PDF text extraction**, even when the feature is off. When `nuxeo.labs.ocr.fulltext.enabled` is not `true` it must behave exactly like the platform: delegate PDFs to `pdf2text`, return an empty text for images. Do not add any other behaviour to the disabled path.
 - An OCR failure is logged and swallowed: it must never fail the indexing of a document.
+- **The OCR runs in the transaction of `FulltextExtractorWork`**: it is bounded by `nuxeo.labs.ocr.fulltext.max.pages` (30) and the time limit min(`fulltext.max.duration` (120s), `OCRTimeLimits.beforeTransactionTimeout()`: TTL − 60s). Under 10 s left (`MIN_DURATION`), no OCR (WARN). Do not remove these bounds: a long scan would otherwise time out the transaction and lose the indexing (RES-01 of the review).
 - Do **not** register other converters keyed on real mime type pairs (for example image → `application/pdf`): the last registered wins platform-wide, and every image-to-PDF conversion would then run an OCR. Expose new features as operations instead.
 
 ### Automatic OCR
@@ -122,8 +124,8 @@ The `ocrDone` row:
 | --- | --- | --- |
 | `TestOCRService` | No | Provider registry, default provider, disabling a provider |
 | `TestOCROperations` | No | The three operations, against `MockOCRProvider` |
-| `TestOCRFulltextConverter` | No (needs `pdftotext` for the PDF cases) | Enabled/disabled paths, through `any2text`; `ocrFulltext` wins over the `pdf2text` of `nuxeo-platform-convert` |
-| `TestTesseractOCRProvider` | Yes (and ImageMagick for the TIFF cases) | The real pipeline: image, PDF, multi-page TIFF, searchable PDF, languages, limits, chunks (order, merged PDF, failed chunk); content check and list file; one end-to-end automatic OCR |
+| `TestOCRFulltextConverter` | No (needs `pdftotext` for the PDF cases) | Enabled/disabled paths, through `any2text`; `ocrFulltext` wins over the `pdf2text` of `nuxeo-platform-convert`; page and time limits, no OCR near the transaction timeout |
+| `TestTesseractOCRProvider` | Yes (and ImageMagick for the TIFF cases) | The real pipeline: image, PDF, multi-page TIFF, searchable PDF, languages, page and time limits, chunks (order, merged PDF, failed chunk); content check and list file; one end-to-end automatic OCR |
 | `TestOCRAutomatic` | No (needs `pdftotext` for the text PDF case) | Listener, work and processor, against `MockOCRProvider`: what is OCRed, what is not, silent save, replaced and removed blobs, `ocrDone` |
 | `TestOCRAutomaticConfiguration` | No | Disabled by default, contribution replacing the default one, document type and facet filters (OR), Picture defaults |
 | `TestOCRAutomaticPictures` | No | Picture documents, against `MockOCRProvider`: not OCRed at upload, view chosen after `pictureViewsGenerationDone` (OriginalJpeg, FullHD, configured), placeholders and unreadable views skipped, recompute, file replaced, existing Pictures, feature off |

@@ -167,6 +167,8 @@ All the properties are optional, have default values and are set in `nuxeo.conf`
 | `nuxeo.labs.ocr.automatic.threads` | `2` | Number of automatic OCRs running at the same time, per Nuxeo node. Read at startup. |
 | `nuxeo.labs.ocr.audit.enabled` | `false` | Add an entry to the audit each time OCR results are stored on a document, and offer the event in the audit filter of Web UI. Read at startup. See [Audit Entry](#audit-entry). |
 | `nuxeo.labs.ocr.fulltext.enabled` | `false` | OCR scanned PDFs and images for the fulltext index. See [Fulltext Indexing of Scans](#fulltext-indexing-of-scans), and [which one to use](#automatic-ocr-vs-fulltext). |
+| `nuxeo.labs.ocr.fulltext.max.pages` | `30` | With the fulltext option, maximum number of pages OCRed per file, from the first one. 0 leaves `nuxeo.labs.ocr.tesseract.max.pages`. |
+| `nuxeo.labs.ocr.fulltext.max.duration` | `120s` | With the fulltext option, time after which the OCR of a file starts no new page (`2m` also works). |
 | `nuxeo.labs.ocr.pdf.min.chars` | `50` | A PDF whose text is shorter than this is considered a scan and is OCRed. Used by the automatic OCR and by the fulltext option. |
 
 ## Automation Operations
@@ -490,8 +492,10 @@ The text is only given to the search of Nuxeo: it is not stored in a field of th
 
 It uses the default provider and its default languages. An OCR failure is logged and never blocks the indexing.
 
+The OCR runs inside the transaction of the text extraction, so it is bounded: at most 30 pages (`nuxeo.labs.ocr.fulltext.max.pages`), no new page started after 120 seconds (`nuxeo.labs.ocr.fulltext.max.duration`), and it always ends at least one minute before the transaction times out. Only the pages OCRed are indexed (an INFO line is logged when a file is cut). With less than 10 seconds left in the transaction, the file is not OCRed (WARN). For long scans you need to search entirely, use the [automatic OCR](#automatic-ocr).
+
 > [!WARNING]
-> OCR is CPU-intensive: a page takes about a second or more. With this option, every image and every scanned PDF created or modified is OCRed by the Nuxeo workers. Check the load on your server before enabling it in production, and consider `nuxeo.labs.ocr.tesseract.max.pages`.
+> OCR is CPU-intensive: a page takes about a second or more. With this option, every image and every scanned PDF created or modified is OCRed by the Nuxeo workers. Check the load on your server before enabling it in production, and consider lowering `nuxeo.labs.ocr.fulltext.max.pages`.
 
 A PDF mixing text pages and scanned pages has enough text to be considered a regular PDF: its scanned pages are not OCRed by this option.
 
@@ -533,7 +537,13 @@ String text = result.text();
 // A named provider, given languages, with a searchable PDF
 OCRResult result2 = ocrService.ocr("tesseract", blob, OCROptions.searchablePdf("deu"));
 Blob pdf = result2.searchablePdf();
+
+// At most 10 pages, and no new page started after one minute
+OCRResult result3 = ocrService.ocr(blob, OCROptions.DEFAULT.withMaxPages(10).withTimeLimit(Duration.ofMinutes(1)));
+boolean partial = result3.truncated();
 ```
+
+`OCRTimeLimits.beforeTransactionTimeout()` gives the time left before the current transaction times out, minus a margin of one minute: use it as the time limit of an OCR run in a transaction.
 
 ## Adding an OCR Provider
 
@@ -549,6 +559,7 @@ A provider is a class implementing `nuxeo.labs.ocr.OCRProvider`, registered with
 
 - The class needs a public no-argument constructor and must be thread-safe: a single instance serves all the calls.
 - `init(OCRProviderDescriptor)` receives the `<parameter>` values of the contribution.
+- It must honor `OCROptions.maxPages()` and, as far as it can, `OCROptions.timeLimit()`, and flag its result `truncated` when it stops before the end of the document.
 - Callers select it with the `provider` parameter, or it becomes the default with `nuxeo.labs.ocr.default.provider=myEngine`.
 - `<provider name="tesseract" enabled="false" />` removes a provider.
 

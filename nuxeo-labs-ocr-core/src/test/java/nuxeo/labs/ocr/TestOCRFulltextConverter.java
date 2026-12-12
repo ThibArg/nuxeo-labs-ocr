@@ -20,10 +20,12 @@
 package nuxeo.labs.ocr;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
 import java.io.IOException;
+import java.time.Duration;
 
 import jakarta.inject.Inject;
 
@@ -38,6 +40,7 @@ import org.nuxeo.runtime.test.runner.Deploy;
 import org.nuxeo.runtime.test.runner.Features;
 import org.nuxeo.runtime.test.runner.FeaturesRunner;
 import org.nuxeo.runtime.test.runner.WithFrameworkProperty;
+import org.nuxeo.runtime.transaction.TransactionHelper;
 
 import nuxeo.labs.ocr.convert.OCRFulltextConverter;
 
@@ -133,6 +136,47 @@ public class TestOCRFulltextConverter {
         assumePdfToText();
         // The text layer is below the threshold: the PDF is treated as a scan
         assertEquals(OCR_TEXT, fulltext(OCRTestUtils.textPdfBlob(PDF_TEXT)));
+    }
+
+    @Test
+    @WithFrameworkProperty(name = OCRFulltextConverter.PROP_ENABLED, value = "true")
+    public void testEnabledOCRIsBounded() throws Exception {
+        assertEquals(OCR_TEXT, fulltext(OCRTestUtils.imageBlob("ignored")));
+        OCROptions options = MockOCRProvider.lastOptions;
+        assertEquals(OCRFulltextConverter.DEFAULT_MAX_PAGES, options.maxPages());
+        assertNotNull(options.timeLimit());
+        assertTrue(options.timeLimit().toString(),
+                options.timeLimit().compareTo(OCRFulltextConverter.DEFAULT_MAX_DURATION) <= 0);
+        // And it ends before the transaction times out
+        assertTrue(options.timeLimit().toSeconds() <= TransactionHelper.getTransactionTimeToLive()
+                - OCRTimeLimits.TRANSACTION_MARGIN.toSeconds());
+    }
+
+    @Test
+    @WithFrameworkProperty(name = OCRFulltextConverter.PROP_ENABLED, value = "true")
+    @WithFrameworkProperty(name = OCRFulltextConverter.PROP_MAX_PAGES, value = "5")
+    @WithFrameworkProperty(name = OCRFulltextConverter.PROP_MAX_DURATION, value = "30s")
+    public void testEnabledOCRLimitsAreConfigurable() throws Exception {
+        fulltext(OCRTestUtils.imageBlob("ignored"));
+        OCROptions options = MockOCRProvider.lastOptions;
+        assertEquals(5, options.maxPages());
+        assertTrue(options.timeLimit().toString(), options.timeLimit().compareTo(Duration.ofSeconds(30)) <= 0
+                && options.timeLimit().compareTo(Duration.ofSeconds(20)) > 0);
+    }
+
+    @Test
+    @WithFrameworkProperty(name = OCRFulltextConverter.PROP_ENABLED, value = "true")
+    public void testNoOCRNearTransactionTimeout() throws Exception {
+        Blob image = OCRTestUtils.imageBlob("ignored");
+        int calls = MockOCRProvider.CALLS.get();
+        assertEquals(OCR_TEXT, fulltext(image));
+        assertEquals(calls + 1, MockOCRProvider.CALLS.get());
+
+        // Less than the margin is left before the transaction timeout: no OCR, the indexing goes on
+        TransactionHelper.commitOrRollbackTransaction();
+        TransactionHelper.startTransaction(30);
+        assertEquals("", fulltext(image));
+        assertEquals(calls + 1, MockOCRProvider.CALLS.get());
     }
 
     @Test

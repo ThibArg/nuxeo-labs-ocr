@@ -20,11 +20,13 @@
 package nuxeo.labs.ocr.convert;
 
 import java.io.Serializable;
+import java.time.Duration;
 import java.util.Map;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.nuxeo.common.utils.DurationUtils;
 import org.nuxeo.ecm.core.api.Blob;
 import org.nuxeo.ecm.core.api.Blobs;
 import org.nuxeo.ecm.core.api.NuxeoException;
@@ -39,6 +41,7 @@ import org.nuxeo.runtime.api.Framework;
 import nuxeo.labs.ocr.OCROptions;
 import nuxeo.labs.ocr.OCRPdfTextHelper;
 import nuxeo.labs.ocr.OCRService;
+import nuxeo.labs.ocr.OCRTimeLimits;
 
 /**
  * Text extractor plugged into the fulltext indexing of Nuxeo, so that scanned PDFs and images become searchable.
@@ -53,7 +56,9 @@ import nuxeo.labs.ocr.OCRService;
  * {@link OCRPdfTextHelper});</li>
  * <li>an image is OCRed.</li>
  * </ul>
- * An OCR failure is logged and never breaks the indexing.
+ * The OCR runs in the transaction of the fulltext extraction: it is bounded by {@value #PROP_MAX_PAGES} pages and by
+ * {@value #PROP_MAX_DURATION}, and always ends before the transaction times out (see {@link OCRTimeLimits}). Only the
+ * pages processed are indexed. An OCR failure is logged and never breaks the indexing.
  *
  * @since 2025.1
  */
@@ -62,6 +67,19 @@ public class OCRFulltextConverter implements Converter {
     private static final Logger log = LogManager.getLogger(OCRFulltextConverter.class);
 
     public static final String PROP_ENABLED = "nuxeo.labs.ocr.fulltext.enabled";
+
+    /** Maximum number of pages OCRed for the fulltext, from the first one. */
+    public static final String PROP_MAX_PAGES = "nuxeo.labs.ocr.fulltext.max.pages";
+
+    public static final int DEFAULT_MAX_PAGES = 30;
+
+    /** Time after which the OCR for the fulltext starts no new page. */
+    public static final String PROP_MAX_DURATION = "nuxeo.labs.ocr.fulltext.max.duration";
+
+    public static final Duration DEFAULT_MAX_DURATION = Duration.ofSeconds(120);
+
+    /** No OCR is started with less time than this before the transaction timeout. */
+    public static final Duration MIN_DURATION = Duration.ofSeconds(10);
 
     @Override
     public void init(ConverterDescriptor descriptor) {
@@ -87,14 +105,50 @@ public class OCRFulltextConverter implements Converter {
             return new SimpleBlobHolder(Blobs.createBlob(""));
         }
 
+        Duration timeLimit = timeLimit();
+        if (timeLimit.compareTo(MIN_DURATION) < 0) {
+            log.warn("Not enough time left in the transaction to OCR the blob {} for the fulltext",
+                    blob.getFilename());
+            return new SimpleBlobHolder(Blobs.createBlob(text));
+        }
+        var options = OCROptions.DEFAULT.withMaxPages(maxPages()).withTimeLimit(timeLimit);
+        long start = System.currentTimeMillis();
         try {
-            var result = Framework.getService(OCRService.class).ocr(blob, OCROptions.DEFAULT);
+            var result = Framework.getService(OCRService.class).ocr(blob, options);
             if (StringUtils.isNotBlank(result.text())) {
                 text = result.text();
             }
+            if (result.truncated()) {
+                log.info("Fulltext OCR of the blob {} stopped after {} page(s), in {} ms", blob.getFilename(),
+                        result.pageCount(), result.durationMs());
+            }
         } catch (NuxeoException e) {
-            log.warn("OCR failed for the fulltext of blob: {}", blob.getFilename(), e);
+            log.warn("OCR failed for the fulltext of blob: {}, after {} ms", blob.getFilename(),
+                    System.currentTimeMillis() - start, e);
         }
         return new SimpleBlobHolder(Blobs.createBlob(text));
+    }
+
+    protected int maxPages() {
+        String raw = StringUtils.strip(Framework.getProperty(PROP_MAX_PAGES));
+        if (StringUtils.isBlank(raw)) {
+            return DEFAULT_MAX_PAGES;
+        }
+        try {
+            return Math.max(0, Integer.parseInt(raw));
+        } catch (NumberFormatException e) {
+            log.warn("Invalid value for {}: {}, using {}", PROP_MAX_PAGES, raw, DEFAULT_MAX_PAGES);
+            return DEFAULT_MAX_PAGES;
+        }
+    }
+
+    /**
+     * @return the lower of {@value #PROP_MAX_DURATION} and the time left before the transaction timeout
+     */
+    protected Duration timeLimit() {
+        Duration max = DurationUtils.parsePositive(StringUtils.strip(Framework.getProperty(PROP_MAX_DURATION)),
+                DEFAULT_MAX_DURATION);
+        Duration beforeTimeout = OCRTimeLimits.beforeTransactionTimeout();
+        return beforeTimeout == null || beforeTimeout.compareTo(max) > 0 ? max : beforeTimeout;
     }
 }
