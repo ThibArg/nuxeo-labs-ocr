@@ -28,6 +28,7 @@ import java.util.function.Consumer;
 import org.nuxeo.ecm.core.api.Blob;
 import org.nuxeo.ecm.core.api.Blobs;
 import org.nuxeo.ecm.core.api.NuxeoException;
+import org.nuxeo.runtime.transaction.TransactionHelper;
 
 /**
  * Provider that runs no OCR: it returns the text of its contribution, followed by the languages it was called with.
@@ -46,6 +47,9 @@ public class MockOCRProvider implements OCRProvider {
 
     // The last blob received, for the tests to check which blob was OCRed
     public static volatile Blob lastBlob;
+
+    // Whether a transaction was active during the last OCR
+    public static volatile Boolean lastInTransaction;
 
     // Number of OCRs run, for the tests to check that an OCR happened or was skipped
     public static final AtomicInteger CALLS = new AtomicInteger();
@@ -96,6 +100,7 @@ public class MockOCRProvider implements OCRProvider {
     public OCRResult ocr(Blob blob, OCROptions options) {
         lastOptions = options;
         lastBlob = blob;
+        lastInTransaction = TransactionHelper.isTransactionActive();
         CALLS.incrementAndGet();
         if (started != null && release != null) {
             started.countDown();

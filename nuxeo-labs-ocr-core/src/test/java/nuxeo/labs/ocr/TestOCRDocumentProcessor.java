@@ -26,6 +26,8 @@ import static org.junit.Assert.fail;
 
 import java.io.Serializable;
 import java.nio.channels.ClosedByInterruptException;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -36,6 +38,8 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.nuxeo.ecm.core.api.Blob;
+import org.nuxeo.ecm.core.api.Blobs;
+import org.nuxeo.ecm.core.api.CoreInstance;
 import org.nuxeo.ecm.core.api.CoreSession;
 import org.nuxeo.ecm.core.api.DocumentModel;
 import org.nuxeo.ecm.core.api.NuxeoException;
@@ -45,6 +49,7 @@ import org.nuxeo.runtime.test.runner.Features;
 import org.nuxeo.runtime.test.runner.FeaturesRunner;
 import org.nuxeo.runtime.test.runner.TransactionalFeature;
 import org.nuxeo.runtime.test.runner.WithFrameworkProperty;
+import org.nuxeo.runtime.transaction.TransactionHelper;
 
 import nuxeo.labs.ocr.automatic.OCRDocumentProcessor;
 
@@ -71,6 +76,7 @@ public class TestOCRDocumentProcessor {
     @Before
     public void setUp() {
         MockOCRProvider.CALLS.set(0);
+        MockOCRProvider.lastInTransaction = null;
         OCRDoneTestListener.EVENTS.clear();
     }
 
@@ -144,5 +150,58 @@ public class TestOCRDocumentProcessor {
         assertEquals(1, results.size());
         assertEquals("forced text", results.get(0).get(OCRConstants.RESULT_TEXT));
         assertEquals(2, OCRDoneTestListener.EVENTS.size());
+    }
+
+    @Test
+    public void testOCRRunsOutsideAnyTransaction() throws Exception {
+        DocumentModel doc = createFile("scan", OCRTestUtils.scannedPdfBlob("ignored"));
+        // A work runs in a transaction too: a long OCR in it would be killed when it times out
+        assertTrue(TransactionHelper.isTransactionActive());
+        assertEquals(List.of("file:content"), process(doc, null));
+
+        assertEquals(Boolean.FALSE, MockOCRProvider.lastInTransaction);
+        assertTrue(TransactionHelper.isTransactionActive());
+    }
+
+    @Test
+    public void testBlobReplacedDuringTheOCRIsNotStored() throws Exception {
+        DocumentModel doc = createFile("scan", OCRTestUtils.scannedPdfBlob("ignored"));
+        String repositoryName = session.getRepositoryName();
+        MockOCRProvider.onOCR = blob -> TransactionHelper.runInTransaction(
+                () -> CoreInstance.doPrivileged(repositoryName, (CoreSession s) -> {
+                    DocumentModel current = s.getDocument(doc.getRef());
+                    current.setPropertyValue("file:content", (Serializable) Blobs.createBlob("replaced"));
+                    s.saveDocument(current);
+                }));
+        assertEquals(List.of(), process(doc, null));
+
+        assertEquals(1, MockOCRProvider.CALLS.get());
+        assertFalse(reload(doc).hasFacet(OCRConstants.FACET_OCR));
+        assertTrue(OCRDoneTestListener.EVENTS.isEmpty());
+    }
+
+    @Test
+    public void testOCRFailureDoesNotStopTheOtherBlobs() throws Exception {
+        DocumentModel doc = session.createDocumentModel("/", "two", "File");
+        doc.setPropertyValue("file:content", (Serializable) OCRTestUtils.scannedPdfBlob("ignored"));
+        Blob failing = OCRTestUtils.scannedPdfBlob("ignored");
+        failing.setFilename("failing.pdf");
+        var attachment = new HashMap<String, Serializable>();
+        attachment.put("file", (Serializable) failing);
+        doc.setPropertyValue("files:files", new ArrayList<>(List.of(attachment)));
+        doc = session.createDocument(doc);
+        txFeature.nextTransaction();
+        MockOCRProvider.onOCR = blob -> {
+            if ("failing.pdf".equals(blob.getFilename())) {
+                throw new NuxeoException("OCR failed");
+            }
+        };
+        assertEquals(List.of("file:content"), process(doc, List.of("files:files/0/file", "file:content")));
+
+        assertEquals(2, MockOCRProvider.CALLS.get());
+        List<Map<String, Serializable>> results = OCRDocumentProcessor.getResults(reload(doc));
+        assertEquals(1, results.size());
+        assertEquals("file:content", results.get(0).get(OCRConstants.RESULT_XPATH));
+        assertEquals(1, OCRDoneTestListener.EVENTS.size());
     }
 }
