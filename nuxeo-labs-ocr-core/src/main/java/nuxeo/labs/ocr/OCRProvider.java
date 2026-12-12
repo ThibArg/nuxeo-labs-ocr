@@ -41,6 +41,15 @@ public interface OCRProvider {
     }
 
     /**
+     * Called once when the service stops (server shutdown, hot reload): releases what {@link #init} acquired (client,
+     * connection pool, threads, ...). The instance is not used for new calls after, but an OCR already running may
+     * still use it. A new instance is created when the service starts again. Not called when {@code init} failed.
+     */
+    default void close() {
+        // Nothing by default
+    }
+
+    /**
      * @return {@code true} if the provider can run right now (engine installed, remote service configured, etc.)
      */
     boolean isAvailable();

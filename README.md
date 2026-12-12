@@ -578,6 +578,7 @@ A provider is a class implementing `nuxeo.labs.ocr.OCRProvider`, registered with
 
 - The class needs a public no-argument constructor and must be thread-safe: a single instance serves all the calls.
 - `init(OCRProviderDescriptor)` receives the `<parameter>` values of the contribution.
+- `close()` is called when the service stops (shutdown, or hot reload in dev mode): release there what `init` acquired (HTTP client, connection pool, ...). A new instance is created when the service starts again. It does nothing by default.
 - It must honor `OCROptions.maxPages()` and, as far as it can, `OCROptions.timeLimit()`, and flag its result `truncated` when it stops before the end of the document.
 - Callers select it with the `provider` parameter, or it becomes the default with `nuxeo.labs.ocr.default.provider=myEngine`.
 - `<provider name="tesseract" enabled="false" />` removes a provider.

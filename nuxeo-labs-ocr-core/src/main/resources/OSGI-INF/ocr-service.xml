@@ -26,6 +26,9 @@
         </extension>
       </code>
 
+      The provider is closed (OCRProvider.close()) when the service stops, at shutdown or on a hot reload: release
+      there what init acquired.
+
       A contribution with the same name replaces the previous one. To remove a provider:
       <code>
         <provider name="tesseract" enabled="false" />

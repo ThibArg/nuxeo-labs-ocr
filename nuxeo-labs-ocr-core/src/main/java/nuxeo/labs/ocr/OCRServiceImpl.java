@@ -78,9 +78,20 @@ public class OCRServiceImpl extends DefaultComponent implements OCRService {
 
     @Override
     public void stop(ComponentContext context) throws InterruptedException {
+        var stopped = providers;
         providers = Map.of();
         automaticConfiguration = OCRAutomaticConfiguration.DISABLED;
+        stopped.forEach(this::closeProvider);
         super.stop(context);
+    }
+
+    protected void closeProvider(String name, OCRProvider provider) {
+        try {
+            provider.close();
+        } catch (RuntimeException e) {
+            // A provider must not prevent the others (nor Nuxeo) from stopping
+            log.warn("Cannot close the OCR provider: {}", name, e);
+        }
     }
 
     protected OCRProvider newProvider(OCRProviderDescriptor descriptor) {

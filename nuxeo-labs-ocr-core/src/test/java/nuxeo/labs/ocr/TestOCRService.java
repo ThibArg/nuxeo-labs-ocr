@@ -22,6 +22,7 @@ package nuxeo.labs.ocr;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -39,6 +40,7 @@ import org.nuxeo.ecm.core.test.CoreFeature;
 import org.nuxeo.runtime.test.runner.Deploy;
 import org.nuxeo.runtime.test.runner.Features;
 import org.nuxeo.runtime.test.runner.FeaturesRunner;
+import org.nuxeo.runtime.test.runner.HotDeployer;
 import org.nuxeo.runtime.test.runner.WithFrameworkProperty;
 
 import nuxeo.labs.ocr.tesseract.TesseractOCRProvider;
@@ -57,6 +59,31 @@ public class TestOCRService {
 
     @Inject
     protected OCRService ocrService;
+
+    @Inject
+    protected HotDeployer hotDeployer;
+
+    @Test
+    @Deploy("nuxeo.labs.ocr.nuxeo-labs-ocr-core.tests:OSGI-INF/test-second-mock-provider-contrib.xml")
+    public void testProvidersAreClosedWhenTheServiceStops() throws Exception {
+        var mock = (MockOCRProvider) ocrService.getProvider(MockOCRProvider.NAME);
+        var second = (MockOCRProvider) ocrService.getProvider("mock2");
+        // Both fail: whatever the order, the second one is closed only if the first failure is caught
+        MockOCRProvider.closeFails = true;
+        try {
+            // Stops and starts the components, as a hot reload does
+            hotDeployer.deploy("nuxeo.labs.ocr.nuxeo-labs-ocr-core.tests:OSGI-INF/test-disable-tesseract-contrib.xml");
+        } finally {
+            MockOCRProvider.closeFails = false;
+        }
+        assertTrue(mock.closed);
+        assertTrue(second.closed);
+
+        assertEquals(List.of(MockOCRProvider.NAME, "mock2"), ocrService.getProviderNames());
+        var restarted = (MockOCRProvider) ocrService.getProvider(MockOCRProvider.NAME);
+        assertNotSame(mock, restarted);
+        assertFalse(restarted.closed);
+    }
 
     @Test
     public void testProvidersAreRegistered() {

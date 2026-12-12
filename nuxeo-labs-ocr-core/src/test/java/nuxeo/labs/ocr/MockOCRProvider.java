@@ -69,11 +69,25 @@ public class MockOCRProvider implements OCRProvider {
     // it after use
     public static volatile Consumer<Blob> onOCR;
 
+    // When true, close() throws, after setting closed. Reset it after use
+    public static volatile boolean closeFails;
+
+    // Set by close()
+    public volatile boolean closed;
+
     protected String text;
 
     @Override
     public void init(OCRProviderDescriptor descriptor) {
         text = descriptor.getParameters().get("text");
+    }
+
+    @Override
+    public void close() {
+        closed = true;
+        if (closeFails) {
+            throw new NuxeoException("Mock close failure");
+        }
     }
 
     @Override
