@@ -4,7 +4,7 @@ Nuxeo LTS 2025 plugin: an OCR service with pluggable providers. The only provide
 
 Standard Nuxeo plugin conventions apply. Notes below are repo-specific only. User-facing usage docs live in `README.md` — don't duplicate them here, and keep the README in sync when a property, an operation or a behaviour changes.
 
-Parent: `org.nuxeo:nuxeo-parent:2025.24`. Target platform: `2025.*`. Project version: `2025.1.0-SNAPSHOT`. Nothing released yet. Existing code uses `@since 2025.1`; new public API uses the `@since` of the current `<version>` in the parent POM (not the parent's `2025.24`). After each release, bump this line to the new snapshot.
+Parent: `org.nuxeo:nuxeo-parent:2025.24`. Target platform: `2025.16` (the package refuses older servers: the audit contribution needs the `routes` point of 2025.16). Project version: `2025.1.0-SNAPSHOT`. Nothing released yet. Existing code uses `@since 2025.1`; new public API uses the `@since` of the current `<version>` in the parent POM (not the parent's `2025.24`). After each release, bump this line to the new snapshot.
 
 ## Modules
 

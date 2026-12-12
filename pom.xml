@@ -16,7 +16,7 @@
 
   <properties>
     <nuxeo.skip.enforcer>true</nuxeo.skip.enforcer>
-    <nuxeo.target.version>2025.*</nuxeo.target.version>
+    <nuxeo.target.version>2025.16</nuxeo.target.version>
   </properties>
 
   <modules>
