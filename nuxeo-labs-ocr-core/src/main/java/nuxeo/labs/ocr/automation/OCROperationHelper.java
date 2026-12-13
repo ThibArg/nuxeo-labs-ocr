@@ -40,6 +40,7 @@ import nuxeo.labs.ocr.OCRConcurrencyLimit;
 import nuxeo.labs.ocr.OCROptions;
 import nuxeo.labs.ocr.OCRResult;
 import nuxeo.labs.ocr.OCRService;
+import nuxeo.labs.ocr.OCRTimeLimits;
 
 /**
  * Code shared by the OCR operations.
@@ -96,6 +97,9 @@ public class OCROperationHelper {
     /**
      * Runs the OCR of a synchronous operation, at most {@link #PROP_SYNC_MAX_CONCURRENT} at the same time on this
      * node.
+     * <p>
+     * Once a place is acquired, the time limit of the options is lowered to the time left before the current
+     * transaction times out ({@link OCRTimeLimits#beforeTransactionTimeout()}): the wait for a place is taken off it.
      *
      * @throws NuxeoException with a 503 status when the limit is still reached after {@link #PROP_SYNC_WAIT}
      */
@@ -115,8 +119,19 @@ public class OCROperationHelper {
             throw new NuxeoException("Too many OCR requests in progress, retry later", SC_SERVICE_UNAVAILABLE);
         }
         try (permit) {
-            return ocrService.ocr(provider, blob, options);
+            return ocrService.ocr(provider, blob, beforeTransactionTimeout(options));
         }
+    }
+
+    /**
+     * @return the options with a time limit no later than {@link OCRTimeLimits#beforeTransactionTimeout()}, read now
+     */
+    protected static OCROptions beforeTransactionTimeout(OCROptions options) {
+        Duration limit = OCRTimeLimits.beforeTransactionTimeout();
+        if (limit == null || options.timeLimit() != null && options.timeLimit().compareTo(limit) <= 0) {
+            return options;
+        }
+        return options.withTimeLimit(limit);
     }
 
     public static Blob jsonBlob(Map<String, Object> values) {

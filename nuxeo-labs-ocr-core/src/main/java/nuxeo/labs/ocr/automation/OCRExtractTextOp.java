@@ -32,7 +32,6 @@ import org.nuxeo.ecm.core.api.Blobs;
 import org.nuxeo.ecm.core.api.DocumentModel;
 
 import nuxeo.labs.ocr.OCRService;
-import nuxeo.labs.ocr.OCRTimeLimits;
 
 /**
  * Extracts the text of a PDF or an image by OCR.
@@ -73,9 +72,9 @@ public class OCRExtractTextOp {
 
     @OperationMethod
     public Blob run(Blob blob) {
-        // Ends before the request transaction times out: the text of the pages done is returned, flagged truncated
-        var options = OCROperationHelper.options(languages, false, parameters)
-                                        .withTimeLimit(OCRTimeLimits.beforeTransactionTimeout());
+        // Ends before the request transaction times out (time limit set by OCROperationHelper.ocr): the text of the
+        // pages done is returned, flagged truncated
+        var options = OCROperationHelper.options(languages, false, parameters);
         var result = OCROperationHelper.ocr(ocrService, provider, blob, options);
         if (FORMAT_TEXT.equalsIgnoreCase(format)) {
             return Blobs.createBlob(result.text());

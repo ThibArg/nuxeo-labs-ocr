@@ -30,7 +30,6 @@ import org.nuxeo.ecm.core.api.DocumentModel;
 import org.nuxeo.ecm.core.api.NuxeoException;
 
 import nuxeo.labs.ocr.OCRService;
-import nuxeo.labs.ocr.OCRTimeLimits;
 
 /**
  * Converts a scanned PDF or an image to a searchable PDF (the page images plus an invisible text layer).
@@ -66,9 +65,9 @@ public class OCRToSearchablePdfOp {
 
     @OperationMethod
     public Blob run(Blob blob) {
-        // Fails early, rather than at the transaction timeout, when the document cannot be done in time
-        var options = OCROperationHelper.options(languages, true, parameters)
-                                        .withTimeLimit(OCRTimeLimits.beforeTransactionTimeout());
+        // Fails early, rather than at the transaction timeout, when the document cannot be done in time (time limit
+        // set by OCROperationHelper.ocr)
+        var options = OCROperationHelper.options(languages, true, parameters);
         var result = OCROperationHelper.ocr(ocrService, provider, blob, options);
         // A searchable PDF missing pages would not tell it
         if (result.truncated()) {

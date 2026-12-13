@@ -207,7 +207,7 @@ With `format=json`, the blob holds:
 
 `truncated` is `true` when the OCR stopped before the end of the document: page limit reached, no time left before the request times out (the OCR starts no new page one minute before), or a failure after the first pages (logged, the text then holds the pages OCRed before it). A searchable PDF is never returned with missing pages: see `OCR.ToSearchablePDF`.
 
-The OCR runs in the request. At most `nuxeo.labs.ocr.sync.max.concurrent` OCRs (2 by default) run at the same time on a Nuxeo node, for this operation and `OCR.ToSearchablePDF` together: above, the call waits up to `nuxeo.labs.ocr.sync.wait` (10 seconds), then fails with a 503 status. Retry later, or use `OCR.ProcessDocuments` and the [automatic OCR](#automatic-ocr) for long documents and volumes.
+The OCR runs in the request. At most `nuxeo.labs.ocr.sync.max.concurrent` OCRs (2 by default) run at the same time on a Nuxeo node, for this operation and `OCR.ToSearchablePDF` together: above, the call waits up to `nuxeo.labs.ocr.sync.wait` (10 seconds), then fails with a 503 status. The time waited counts: the OCR still starts no new page one minute before the request times out. Retry later, or use `OCR.ProcessDocuments` and the [automatic OCR](#automatic-ocr) for long documents and volumes.
 
 Example, in Automation Scripting:
 
