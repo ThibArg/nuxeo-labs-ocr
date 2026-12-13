@@ -403,7 +403,7 @@ To change the list of views, contribute `<pictures>` (see [Configuration](#confi
 
 Once the results are stored, the plugin fires the `ocrDone` event on the document. The `ocrXPaths` property of the event context holds the list of the fields that were just OCRed. Use it to chain your own logic (fill a field from the text, start a workflow, ...) in an event handler.
 
-The event is not fired when nothing was stored (PDF with text, OCR failure, file already OCRed when `force` is `false`, ...). When two OCRs of the same file run at the same time (an automatic OCR and `OCR.ProcessDocuments`, for example), the second one to end does not store its result again when `force` is `false`: the event is fired once.
+The event is not fired when nothing was stored (PDF with text, OCR failure, file already OCRed when `force` is `false`, ...). When two OCRs of the same file run at the same time (an automatic OCR and `OCR.ProcessDocuments`, for example), the second one to end usually does not store its result again when `force` is `false`, and the event is fired once. This check is not a lock: when both end at the same moment, both may store the (same) result and the event may be fired twice. An event handler must therefore accept being called twice for the same file.
 
 > [!NOTE]
 > The event is fired each time results are stored, whatever started the OCR: the automatic OCR, or `OCR.ProcessDocuments` even when the automatic OCR is disabled. `OCR.ExtractText` and `OCR.ToSearchablePDF` store nothing on the document and do not fire it.
