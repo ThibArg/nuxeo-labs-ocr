@@ -29,6 +29,9 @@ import static org.junit.Assume.assumeTrue;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import jakarta.inject.Inject;
 
@@ -225,6 +228,38 @@ public class TestOCRFulltextConverter {
         TransactionHelper.startTransaction(30);
         assertEquals("", fulltext(image));
         assertEquals(calls + 1, MockOCRProvider.CALLS.get());
+    }
+
+    @Test
+    @WithFrameworkProperty(name = OCRFulltextConverter.PROP_ENABLED, value = "true")
+    public void testConcurrentOCRsAreLimited() throws Exception {
+        MockOCRProvider.started = new CountDownLatch(1);
+        MockOCRProvider.release = new CountDownLatch(1);
+        Blob held = OCRTestUtils.imageBlob("held");
+        var heldText = new AtomicReference<String>();
+        var running = new Thread(() -> {
+            try {
+                heldText.set(fulltext(held));
+            } catch (IOException e) {
+                heldText.set(e.toString());
+            }
+        });
+        try {
+            running.start();
+            assertTrue(MockOCRProvider.started.await(10, TimeUnit.SECONDS));
+            int calls = MockOCRProvider.CALLS.get();
+            // The only place (default 1) is taken: indexed without OCR, without waiting
+            assertEquals("", fulltext(OCRTestUtils.imageBlob("no place")));
+            assertEquals(calls, MockOCRProvider.CALLS.get());
+        } finally {
+            MockOCRProvider.release.countDown();
+            running.join(10_000);
+            MockOCRProvider.started = null;
+            MockOCRProvider.release = null;
+        }
+        assertEquals(OCR_TEXT, heldText.get());
+        // The OCR that ended released its place
+        assertEquals(OCR_TEXT, fulltext(OCRTestUtils.imageBlob("released")));
     }
 
     @Test
