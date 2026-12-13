@@ -25,6 +25,7 @@ import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.Arrays;
 
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
@@ -62,15 +63,22 @@ public class OCRTestUtils {
      * @return a white image with the text in large black letters, as a scanner would produce
      */
     public static BufferedImage renderText(String text) {
-        var image = new BufferedImage(1600, 400, BufferedImage.TYPE_INT_RGB);
+        return renderText(text, 1);
+    }
+
+    /**
+     * @return the image of {@link #renderText(String)}, {@code scale} times larger on each side
+     */
+    public static BufferedImage renderText(String text, float scale) {
+        var image = new BufferedImage(Math.round(1600 * scale), Math.round(400 * scale), BufferedImage.TYPE_INT_RGB);
         var g = image.createGraphics();
         try {
             g.setColor(Color.WHITE);
             g.fillRect(0, 0, image.getWidth(), image.getHeight());
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             g.setColor(Color.BLACK);
-            g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 72));
-            g.drawString(text, 80, 220);
+            g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, Math.round(72 * scale)));
+            g.drawString(text, Math.round(80 * scale), Math.round(220 * scale));
         } finally {
             g.dispose();
         }
@@ -87,13 +95,22 @@ public class OCRTestUtils {
      * @return a TIFF with one page per text
      */
     public static Blob tiffBlob(String... pageTexts) throws IOException {
+        var scales = new float[pageTexts.length];
+        Arrays.fill(scales, 1);
+        return tiffBlob(scales, pageTexts);
+    }
+
+    /**
+     * @return a TIFF with one page per text, each page {@code scales[i]} times larger than {@link #renderText(String)}
+     */
+    public static Blob tiffBlob(float[] scales, String... pageTexts) throws IOException {
         var writer = ImageIO.getImageWritersByFormatName("tiff").next();
         var out = new ByteArrayOutputStream();
         try (var stream = ImageIO.createImageOutputStream(out)) {
             writer.setOutput(stream);
             writer.prepareWriteSequence(null);
-            for (String text : pageTexts) {
-                writer.writeToSequence(new IIOImage(renderText(text), null, null), null);
+            for (int i = 0; i < pageTexts.length; i++) {
+                writer.writeToSequence(new IIOImage(renderText(pageTexts[i], scales[i]), null, null), null);
             }
             writer.endWriteSequence();
         } finally {
@@ -111,6 +128,32 @@ public class OCRTestUtils {
                 var image = renderText(text);
                 // 144 dpi: the page is half the pixel size of the image, in points
                 var page = new PDPage(new PDRectangle(image.getWidth() / 2f, image.getHeight() / 2f));
+                doc.addPage(page);
+                var pdImage = LosslessFactory.createFromImage(doc, image);
+                try (var content = new PDPageContentStream(doc, page)) {
+                    content.drawImage(pdImage, 0, 0, page.getMediaBox().getWidth(), page.getMediaBox().getHeight());
+                }
+            }
+            return toBlob(doc, "scan.pdf");
+        }
+    }
+
+    /**
+     * @return a scanned PDF of two pages: the first one as in {@link #scannedPdfBlob(String...)}, the second one
+     *         {@code scale} times larger on each side. The CropBox of the second page has the size of the first one:
+     *         only its MediaBox, the area pdftoppm renders, is large
+     */
+    public static Blob largePagePdfBlob(String firstText, String secondText, float scale) throws IOException {
+        try (var doc = new PDDocument()) {
+            String[] texts = { firstText, secondText };
+            for (int i = 0; i < texts.length; i++) {
+                var image = renderText(texts[i]);
+                var size = new PDRectangle(image.getWidth() / 2f, image.getHeight() / 2f);
+                var page = new PDPage(size);
+                if (i == 1) {
+                    page.setMediaBox(new PDRectangle(size.getWidth() * scale, size.getHeight() * scale));
+                    page.setCropBox(size);
+                }
                 doc.addPage(page);
                 var pdImage = LosslessFactory.createFromImage(doc, image);
                 try (var content = new PDPageContentStream(doc, page)) {

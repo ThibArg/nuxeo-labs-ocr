@@ -46,6 +46,7 @@ OCR is exposed as a **service with pluggable providers**. The plugin ships one p
 - A **PDF** is first converted to one image per page with `pdftoppm` (poppler-utils, already in the Nuxeo Docker image).
 - The pages are processed by chunks of 10 (`nuxeo.labs.ocr.tesseract.chunk.pages`): the images of a chunk are created, OCRed by one `tesseract` run, then deleted before the next chunk, so a long document never fills the disk with page images. The texts of the chunks make a single text and, on request, their searchable PDFs are merged into one with `pdfunite` (poppler-utils).
 - At most 200 pages are OCRed by default (`nuxeo.labs.ocr.tesseract.max.pages`). The text of a longer document says it is truncated; a searchable PDF of it is refused.
+- No page image sent to Tesseract exceeds 50 million pixels (`nuxeo.labs.ocr.tesseract.max.pixels`): a larger PDF page (a plan, a poster) is converted at a lower dpi, a larger image or TIFF page is first downscaled with ImageMagick. The sizes are read first, without decoding the pixels.
 - Before anything runs, the content of an image is checked against its type: a file declared as an image whose content is not one is rejected (HTTP 400).
 
 > [!NOTE]
@@ -77,7 +78,7 @@ Then install the plugin as any other Marketplace package.
 To check the installation, call the `OCR.GetInfo` operation: it tells if Tesseract is available and lists the installed languages.
 
 > [!NOTE]
-> The Nuxeo LTS 2025 image is based on Oracle Linux 9, whose repositories provide **Tesseract 4.1.1** (the LSTM engine, same engine family as Tesseract 5). The commands the plugin runs were checked with 4.1.1 in a Nuxeo 2025.28 image, except those added later and not checked in an image yet: the split of TIFF files (`ocr-tiff-split`, `ocr-tiff-pages`, ImageMagick) and the processing by chunks (`ocr-pdfinfo`, `ocr-pdfunite`, page range of `ocr-pdftoppm`). The unit tests run with 5.5 on macOS. If you need Tesseract 5 in the image, build it from source in your Dockerfile: the plugin only needs a `tesseract` command in the `PATH`.
+> The Nuxeo LTS 2025 image is based on Oracle Linux 9, whose repositories provide **Tesseract 4.1.1** (the LSTM engine, same engine family as Tesseract 5). The commands the plugin runs were checked with 4.1.1 in a Nuxeo 2025.28 image, except those added later and not checked in an image yet: the split of TIFF files (`ocr-tiff-split`, `ocr-tiff-pages`, ImageMagick), the processing by chunks (`ocr-pdfinfo`, `ocr-pdfunite`, page range of `ocr-pdftoppm`) and the limit on the pixels of a page (`ocr-pdfinfo-boxes`, `ocr-image-size`, `ocr-image-resize`). The unit tests run with 5.5 on macOS. If you need Tesseract 5 in the image, build it from source in your Dockerfile: the plugin only needs a `tesseract` command in the `PATH`.
 
 ### 2. Languages
 
@@ -161,6 +162,7 @@ All the properties are optional, have default values and are set in `nuxeo.conf`
 | `nuxeo.labs.ocr.tesseract.psm` | `3` | Tesseract page segmentation mode (0 to 13). 3 is the automatic mode. |
 | `nuxeo.labs.ocr.tesseract.max.pages` | `200` | Maximum number of PDF or TIFF pages to OCR, from the first one. 0 means all the pages. The text of a longer document is flagged `truncated`; `OCR.ToSearchablePDF` fails (413). |
 | `nuxeo.labs.ocr.tesseract.chunk.pages` | `10` | Number of pages converted to images and OCRed at a time. The disk space used by an OCR is that of this number of page images. |
+| `nuxeo.labs.ocr.tesseract.max.pixels` | `50000000` | Maximum number of pixels of a page image sent to Tesseract (50 million: an A0 plan at about 180 dpi, an image of 7000 x 7000). A larger PDF page is converted at the highest dpi that fits, possibly below 72 (logged at INFO); the OCR fails (413) when even 1 dpi does not fit. A larger image or TIFF page is downscaled to fit, keeping its ratio. 0 means no limit. The memory and time of Tesseract grow with the pixels of a page. |
 | `nuxeo.labs.ocr.tesseract.timeout` | `1800s` | Time limit of one command (`30m` also works). Read at startup. |
 | `nuxeo.labs.ocr.tesseract.threads` | `1` | Threads used by one Tesseract process. Read at startup. |
 | `nuxeo.labs.ocr.sync.max.concurrent` | `2` | Maximum number of OCRs run at the same time by `OCR.ExtractText` and `OCR.ToSearchablePDF`, per Nuxeo node. 0 means no limit. |
@@ -598,7 +600,7 @@ A provider is a class implementing `nuxeo.labs.ocr.OCRProvider`, registered with
 - **Synchronous.** `OCR.ExtractText` and `OCR.ToSearchablePDF` run the OCR in the calling thread, inside its transaction, and only `nuxeo.labs.ocr.sync.max.concurrent` at a time per node (503 above). An asynchronous event handler does not change that: it also runs in a transaction. For large documents or large volumes, use the [Automatic OCR](#automatic-ocr) or `OCR.ProcessDocuments`, which run in the background, outside any transaction.
 - **Searchable PDF size.** Pages are embedded as JPEG images at the configured resolution: the result can be bigger than the original PDF.
 - **Permissions.** Any user allowed to call Automation can call the operations, which use CPU. Restrict them if needed, as for any operation.
-- **Overriding the commands.** The command lines (`ocr-tesseract`, `ocr-tesseract-list-langs`, `ocr-pdftoppm`, `ocr-pdfinfo`, `ocr-pdfunite`, `ocr-tiff-split`, `ocr-tiff-pages`) are regular `CommandLineExecutor` contributions and can be overridden, for example to set an absolute path.
+- **Overriding the commands.** The command lines (`ocr-tesseract`, `ocr-tesseract-list-langs`, `ocr-pdftoppm`, `ocr-pdfinfo`, `ocr-pdfinfo-boxes`, `ocr-pdfunite`, `ocr-tiff-split`, `ocr-tiff-pages`, `ocr-image-size`, `ocr-image-resize`) are regular `CommandLineExecutor` contributions and can be overridden, for example to set an absolute path.
 
 ## How to Build and Deploy
 
