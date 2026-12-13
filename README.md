@@ -280,7 +280,7 @@ The text is stored in a regular field of the document, `ocr:results/*/text` (fac
 | Handles | all the file fields, all the document types | the configured mime types, fields and document types or facets |
 | Default mime types | PDF and images | PDF |
 | Picture documents | the file and its views, see [Picture Documents and the Fulltext Option](#picture-documents-and-the-fulltext-option) | optionally, one of the views, see [Picture Documents](#picture-documents) |
-| Documents that already exist | the `extractBinaryFulltext` bulk action of Nuxeo | the `OCR.ProcessDocuments` operation |
+| Documents that already exist | the `extractBinaryFulltext` bulk action of Nuxeo (a few short scans only, see [its limit](#fulltext-indexing-of-scans)) | the `OCR.ProcessDocuments` operation |
 | `ocrDone` event | No | Yes |
 | Details | [Fulltext Indexing of Scans](#fulltext-indexing-of-scans) | [Automatic OCR](#automatic-ocr) |
 
@@ -512,6 +512,9 @@ The text is only given to the search of Nuxeo: it is not stored in a field of th
 It uses the default provider and its default languages. An OCR failure is logged and never blocks the indexing. When Nuxeo stops during the OCR, the extraction is interrupted instead of indexing an empty text.
 
 The OCR runs inside the transaction of the text extraction, so it is bounded: at most 30 pages (`nuxeo.labs.ocr.fulltext.max.pages`), no new page started after 120 seconds (`nuxeo.labs.ocr.fulltext.max.duration`), and it always ends at least one minute before the transaction times out. Only the pages OCRed are indexed (an INFO line is logged when a file is cut). With less than 10 seconds left in the transaction, the file is not OCRed (WARN). For long scans you need to search entirely, use the [automatic OCR](#automatic-ocr).
+
+> [!WARNING]
+> **Existing documents and the `extractBinaryFulltext` bulk action.** This bulk action of Nuxeo processes the documents by batches of 10, and **a batch shares a single transaction** (5 minutes by default). The time limit above applies to the time left in that transaction: the first long scans of a batch use it up, and the next documents of the batch are indexed without OCR (one WARN each, the bulk command still ends as successful). It is fine for a few short scans per batch. To OCR existing scans in volume, use the [automatic OCR](#automatic-ocr) and `OCR.ProcessDocuments`, which run outside any transaction.
 
 > [!WARNING]
 > OCR is CPU-intensive: a page takes about a second or more. With this option, every image and every scanned PDF created or modified is OCRed by the Nuxeo workers. Check the load on your server before enabling it in production, and consider lowering `nuxeo.labs.ocr.fulltext.max.pages`.
