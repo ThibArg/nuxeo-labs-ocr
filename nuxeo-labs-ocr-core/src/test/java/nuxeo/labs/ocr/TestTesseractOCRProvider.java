@@ -163,6 +163,8 @@ public class TestTesseractOCRProvider {
         OCRResult result = provider.ocr(OCRTestUtils.scannedPdfBlob(TEXT_1, TEXT_2), OCROptions.text("eng"));
         assertEquals(1, result.pageCount());
         assertTrue(result.truncated());
+        // A limit, not a failure
+        assertFalse(result.failed());
         assertTrue(result.text(), result.text().contains(TEXT_1));
         assertEquals(-1, result.text().indexOf(TEXT_2));
     }
@@ -241,6 +243,7 @@ public class TestTesseractOCRProvider {
         result = provider.ocr(blob, OCROptions.text("eng").withTimeLimit(Duration.ofMillis(1)));
         assertEquals(1, result.pageCount());
         assertTrue(result.truncated());
+        assertFalse(result.failed());
         assertTrue(result.text(), result.text().contains(TEXT_1));
         assertEquals(-1, result.text().indexOf(TEXT_2));
     }
@@ -295,6 +298,8 @@ public class TestTesseractOCRProvider {
         OCRResult result = failing.ocr(OCRTestUtils.scannedPdfBlob(TEXT_1, TEXT_2), OCROptions.text("eng"));
         assertEquals(1, result.pageCount());
         assertTrue(result.truncated());
+        // Another attempt may OCR the whole document
+        assertTrue(result.failed());
         assertTrue(result.text(), result.text().contains(TEXT_1));
         assertEquals(-1, result.text().indexOf(TEXT_2));
 

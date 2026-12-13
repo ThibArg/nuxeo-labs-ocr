@@ -322,7 +322,7 @@ nuxeo.labs.ocr.automatic.enabled=true
 - Storing the result is not a user change: no new version, `dc:modified` and `dc:lastContributor` are not changed, no audit entry (unless you ask for one, see [Audit Entry](#audit-entry)).
 - When a file is replaced or removed, its previous result is removed in the same save (and the facet with the last result, unless the `OCR` facet is declared on the document type): a stored text never describes an older file. This is done by the automatic OCR only: see the exceptions in [Limits](#limits).
 - Proxies and versions are ignored.
-- An OCR failure is logged as a warning and the document is left as it is. When the OCR is interrupted because Nuxeo is stopping, the work is not marked as done: it runs again after the restart.
+- An OCR failure is logged as a warning and the document is left as it is. When the OCR fails after the first pages (for example a full temporary disk on a later chunk of a long PDF), the text of the pages done is stored, flagged `truncated` and `failed`, without the `digest`: the file is OCRed again at the next automatic OCR or `OCR.ProcessDocuments`, also when `force` is `false`, and the complete text then replaces the partial one. A failed OCR never replaces the complete text of the same file, even with `force`. When the OCR is interrupted because Nuxeo is stopping, the work is not marked as done: it runs again after the restart.
 
 ### The `ocr` Schema
 
@@ -337,9 +337,10 @@ nuxeo.labs.ocr.automatic.enabled=true
 | `pageCount` | integer | Number of pages that were OCRed. |
 | `durationMs` | integer | Duration of the OCR, in milliseconds. |
 | `date` | date | When the OCR was done. |
-| `digest` | string | Digest of the file that was OCRed. |
+| `digest` | string | Digest of the file that was OCRed: its text needs no new OCR. Empty when `failed` is `true`. |
 | `text` | string | The text. |
-| `truncated` | boolean | `true` when `text` is not the text of the whole file: pages beyond `nuxeo.labs.ocr.tesseract.max.pages` were not OCRed, or the text was cut to `nuxeo.labs.ocr.text.max.chars`. |
+| `truncated` | boolean | `true` when `text` is not the text of the whole file: pages beyond `nuxeo.labs.ocr.tesseract.max.pages` were not OCRed, the OCR failed after the first pages (`failed`), or the text was cut to `nuxeo.labs.ocr.text.max.chars`. |
+| `failed` | boolean | `true` when the OCR stopped on an error after the first pages: `text` holds the pages OCRed before it, and the file will be OCRed again (see above). `false` when `truncated` comes from a limit. |
 
 For example, when `file:content` is the only configured field, the text of the main file is at the XPath `ocr:results/0/text`.
 
@@ -423,7 +424,7 @@ Each `ocrDone` event then adds an entry to the audit of the document:
 | --- | --- |
 | Event | `ocrDone` |
 | User | `system`: the OCR runs in the background, not as the user who added the file. Adding the file is audited under that user's name, as usual. |
-| Comment | What was OCRed and how, for example `OCR text stored: file:content (tesseract, eng+fra, 3 page(s))`, or `file:content (view OriginalJpeg, tesseract, eng+fra, 1 page(s))` for a [Picture](#picture-documents). It ends with `, truncated)` when the stored text is not the whole text. |
+| Comment | What was OCRed and how, for example `OCR text stored: file:content (tesseract, eng+fra, 3 page(s))`, or `file:content (view OriginalJpeg, tesseract, eng+fra, 1 page(s))` for a [Picture](#picture-documents). It ends with `, truncated)` when the stored text is not the whole text, and with `, truncated, failed)` when the OCR failed after the first pages. |
 
 - Nothing else changes: still no new version, `dc:modified` and `dc:lastContributor` are not changed, and there is no `documentModified` entry.
 - Only stored results are audited: a failed or skipped OCR fires no event and leaves no entry.
@@ -587,7 +588,7 @@ A provider is a class implementing `nuxeo.labs.ocr.OCRProvider`, registered with
 - The class needs a public no-argument constructor and must be thread-safe: a single instance serves all the calls.
 - `init(OCRProviderDescriptor)` receives the `<parameter>` values of the contribution.
 - `close()` is called when the service stops (shutdown, or hot reload in dev mode): release there what `init` acquired (HTTP client, connection pool, ...). A new instance is created when the service starts again. It does nothing by default.
-- It must honor `OCROptions.maxPages()` and, as far as it can, `OCROptions.timeLimit()`, and flag its result `truncated` when it stops before the end of the document.
+- It must honor `OCROptions.maxPages()` and, as far as it can, `OCROptions.timeLimit()`, and flag its result `truncated` when it stops before the end of the document. When it stops on an error after the first pages, it either throws or returns the pages done flagged `failed` (which implies `truncated`): the automatic OCR then stores them and OCRs the file again later.
 - Callers select it with the `provider` parameter, or it becomes the default with `nuxeo.labs.ocr.default.provider=myEngine`.
 - `<provider name="tesseract" enabled="false" />` removes a provider.
 

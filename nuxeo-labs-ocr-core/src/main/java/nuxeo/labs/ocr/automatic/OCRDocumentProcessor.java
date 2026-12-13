@@ -28,6 +28,7 @@ import static nuxeo.labs.ocr.OCRConstants.PROP_RESULTS;
 import static nuxeo.labs.ocr.OCRConstants.RESULT_DATE;
 import static nuxeo.labs.ocr.OCRConstants.RESULT_DIGEST;
 import static nuxeo.labs.ocr.OCRConstants.RESULT_DURATION_MS;
+import static nuxeo.labs.ocr.OCRConstants.RESULT_FAILED;
 import static nuxeo.labs.ocr.OCRConstants.RESULT_LANGUAGES;
 import static nuxeo.labs.ocr.OCRConstants.RESULT_PAGE_COUNT;
 import static nuxeo.labs.ocr.OCRConstants.RESULT_PROVIDER;
@@ -88,6 +89,9 @@ import nuxeo.labs.ocr.OCRService;
  * </ol>
  * When Picture documents are handled, the main file of a Picture is OCRed from one of its views, see
  * {@link #getPictureViewCandidate}.
+ * <p>
+ * A result the provider flags {@link OCRResult#failed() failed} (an error after the first pages) is stored without
+ * the digest of its blob: the blob is OCRed again at the next run, also without {@code force}.
  *
  * @since 2025.1
  */
@@ -117,8 +121,8 @@ public class OCRDocumentProcessor {
      * OCRs the blobs of the document, with the default provider and its default languages.
      *
      * @param xpaths the properties to look at, {@code null} or empty for all the configured ones
-     * @param force when {@code false}, a blob whose result is already stored (same digest) is skipped, also when it
-     *            was stored by another OCR while this one was running
+     * @param force when {@code false}, a blob whose result is already stored (same digest, so not a failed result) is
+     *            skipped, also when it was stored by another OCR while this one was running
      * @return the XPaths whose result was stored
      */
     public static List<String> process(String repositoryName, String docId, List<String> xpaths, boolean force) {
@@ -272,9 +276,14 @@ public class OCRDocumentProcessor {
                 continue;
             }
             String digest = item.candidate().digest();
-            if (!force && digest != null && digest.equals(getStoredDigest(doc, xpath))) {
+            boolean alreadyStored = digest != null && digest.equals(getStoredDigest(doc, xpath));
+            if (alreadyStored && !force) {
                 // Another work OCRed the same blob and stored it while this one was running
                 log.debug("Document {}, {}: already stored by another OCR, result dropped", docId, xpath);
+                continue;
+            }
+            if (alreadyStored && item.result().failed()) {
+                log.debug("Document {}, {}: failed OCR, the complete result is kept", docId, xpath);
                 continue;
             }
             results.removeIf(result -> xpath.equals(result.get(RESULT_XPATH)));
@@ -282,6 +291,10 @@ public class OCRDocumentProcessor {
             results.add(map);
             stored.add(xpath);
             comments.add(toComment(item, Boolean.TRUE.equals(map.get(RESULT_TRUNCATED))));
+            if (item.result().failed()) {
+                log.info("Document {}, {}: partial OCR text stored after a failure, the file will be OCRed again",
+                        docId, xpath);
+            }
         }
         if (stored.isEmpty()) {
             return stored;
@@ -304,13 +317,15 @@ public class OCRDocumentProcessor {
     /**
      * @return what was OCRed and how, for example {@code file:content (tesseract, eng+fra, 3 page(s))}, or
      *         {@code file:content (view OriginalJpeg, tesseract, eng+fra, 1 page(s), truncated)} for a Picture whose
-     *         stored text is not the whole text
+     *         stored text is not the whole text. {@code , failed} is added after {@code truncated} when the OCR
+     *         stopped on an error
      */
     protected static String toComment(Done done, boolean truncated) {
         OCRResult result = done.result();
         String view = done.candidate().view() == null ? "" : "view " + done.candidate().view() + ", ";
+        String end = (truncated ? ", truncated" : "") + (result.failed() ? ", failed" : "");
         return "%s (%s%s, %s, %d page(s)%s)".formatted(done.candidate().xpath(), view, result.provider(),
-                result.languages(), result.pageCount(), truncated ? ", truncated" : "");
+                result.languages(), result.pageCount(), end);
     }
 
     protected static Map<String, Serializable> toMap(String docId, Done done) {
@@ -331,9 +346,11 @@ public class OCRDocumentProcessor {
         map.put(RESULT_PAGE_COUNT, (long) result.pageCount());
         map.put(RESULT_DURATION_MS, result.durationMs());
         map.put(RESULT_DATE, Calendar.getInstance());
-        map.put(RESULT_DIGEST, done.candidate().digest());
+        // No digest for a failed OCR: the blob is OCRed again, also without force
+        map.put(RESULT_DIGEST, result.failed() ? null : done.candidate().digest());
         map.put(RESULT_TEXT, storedText);
         map.put(RESULT_TRUNCATED, result.truncated() || cut);
+        map.put(RESULT_FAILED, result.failed());
         return map;
     }
 
@@ -416,8 +433,8 @@ public class OCRDocumentProcessor {
     protected static String getStoredDigest(DocumentModel doc, String xpath) {
         return getResults(doc).stream()
                               .filter(result -> xpath.equals(result.get(RESULT_XPATH)))
-                              .map(result -> (String) result.get(RESULT_DIGEST))
                               .findFirst()
+                              .map(result -> (String) result.get(RESULT_DIGEST))
                               .orElse(null);
     }
 

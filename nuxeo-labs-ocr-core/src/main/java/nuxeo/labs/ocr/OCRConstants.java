@@ -49,15 +49,25 @@ public class OCRConstants {
 
     public static final String RESULT_DATE = "date";
 
+    /**
+     * Digest of the OCRed blob: its text needs no new OCR. Empty when the OCR {@link #RESULT_FAILED failed}: the blob
+     * is OCRed again, also without {@code force}.
+     */
     public static final String RESULT_DIGEST = "digest";
 
     public static final String RESULT_TEXT = "text";
 
     /**
      * {@code true} when {@link #RESULT_TEXT} is not the text of the whole blob: the provider stopped before the end
-     * (page limit), or the text was cut to {@link #TEXT_MAX_CHARS_PROPERTY}.
+     * (page limit, or a {@link #RESULT_FAILED failure}), or the text was cut to {@link #TEXT_MAX_CHARS_PROPERTY}.
      */
     public static final String RESULT_TRUNCATED = "truncated";
+
+    /**
+     * {@code true} when the provider stopped on an error after the first pages: {@link #RESULT_TEXT} holds the pages
+     * OCRed before it, {@link #RESULT_TRUNCATED} is {@code true} and {@link #RESULT_DIGEST} is empty.
+     */
+    public static final String RESULT_FAILED = "failed";
 
     /**
      * nuxeo.conf property: maximum number of characters of the text stored in {@link #PROP_RESULTS}, 0 for no limit.

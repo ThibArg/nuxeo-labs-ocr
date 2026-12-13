@@ -259,6 +259,7 @@ public class TesseractOCRProvider implements OCRProvider {
             var text = new StringBuilder();
             var parts = new ArrayList<Path>();
             int done = 0;
+            boolean failed = false;
             long chunksStart = System.currentTimeMillis();
             while (done < toProcess) {
                 // Fails as soon as the first page tells the PDF cannot be complete in time, not at the timeout
@@ -277,12 +278,13 @@ public class TesseractOCRProvider implements OCRProvider {
                 try {
                     text.append(ocrChunk(job, done + 1, last, parts));
                 } catch (NuxeoException | IOException e) {
-                    // The text of the pages already OCRed is kept, flagged as truncated. A searchable PDF must not
-                    // miss pages in the middle of the document: it fails
+                    // The text of the pages already OCRed is kept, flagged as failed: a caller may try again. A
+                    // searchable PDF must not miss pages in the middle of the document: it fails
                     if (done == 0 || job.searchablePdf()) {
                         throw e;
                     }
                     log.warn("OCR stopped after page {} of {} for the blob: {}", done, total, blob.getFilename(), e);
+                    failed = true;
                     break;
                 }
                 done = last;
@@ -291,7 +293,7 @@ public class TesseractOCRProvider implements OCRProvider {
             String result = text.toString().replace('\f', '\n').strip();
             Blob pdf = job.searchablePdf() ? mergeParts(parts, job, blob) : null;
             return new OCRResult(NAME, languages, result, pdf, done, System.currentTimeMillis() - start,
-                    done < total);
+                    done < total, failed);
         } catch (IOException e) {
             throw new NuxeoException("OCR failed for blob: " + blob.getFilename(), e);
         } finally {
