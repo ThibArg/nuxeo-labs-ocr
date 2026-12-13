@@ -306,6 +306,49 @@ public class TestTesseractOCRProvider {
     }
 
     @Test
+    @WithFrameworkProperty(name = TesseractOCRProvider.PROP_MAX_PAGES, value = "1")
+    public void testSearchablePdfOverMaxPagesFails() throws Exception {
+        assumeTesseract();
+        var runs = new AtomicInteger();
+        var counting = countingProvider(runs);
+        var e = assertThrows(NuxeoException.class,
+                () -> counting.ocr(OCRTestUtils.scannedPdfBlob(TEXT_1, TEXT_2), OCROptions.searchablePdf("eng")));
+        assertEquals(413, e.getStatusCode());
+        // Known from the page count: no page is OCRed
+        assertEquals(0, runs.get());
+    }
+
+    @Test
+    public void testSearchablePdfFailsFastOnTimeLimit() throws Exception {
+        assumeTesseract();
+        var runs = new AtomicInteger();
+        var counting = countingProvider(runs);
+        Blob blob = OCRTestUtils.scannedPdfBlob(TEXT_1, TEXT_2, TEXT_3);
+        var e = assertThrows(NuxeoException.class,
+                () -> counting.ocr(blob, OCROptions.searchablePdf("eng").withTimeLimit(Duration.ofMillis(1))));
+        assertEquals(413, e.getStatusCode());
+        // The first page tells the others cannot end in time: no other page is started
+        assertEquals(1, runs.get());
+
+        // Enough time: complete
+        OCRResult result = provider.ocr(blob, OCROptions.searchablePdf("eng").withTimeLimit(Duration.ofMinutes(5)));
+        assertEquals(3, result.pageCount());
+        assertFalse(result.truncated());
+        assertEquals(3, OCRTestUtils.pdfPageCount(result.searchablePdf()));
+    }
+
+    protected TesseractOCRProvider countingProvider(AtomicInteger runs) {
+        return new TesseractOCRProvider() {
+            @Override
+            protected void runTesseract(Path input, Path outputBase, String languages, int psm,
+                    boolean searchablePdf) {
+                runs.incrementAndGet();
+                super.runTesseract(input, outputBase, languages, psm, searchablePdf);
+            }
+        };
+    }
+
+    @Test
     public void testCallerFileIsNeverReadAsAList() throws Exception {
         assumeTesseract();
         // Second protection alone: without the content check, Tesseract gets a list naming the caller's file, and

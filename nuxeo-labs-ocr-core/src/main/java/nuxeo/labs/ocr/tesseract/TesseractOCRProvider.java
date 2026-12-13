@@ -169,6 +169,8 @@ public class TesseractOCRProvider implements OCRProvider {
 
     protected static final int SC_BAD_REQUEST = 400;
 
+    protected static final int SC_PAYLOAD_TOO_LARGE = 413;
+
     @Override
     public boolean isAvailable() {
         return Framework.getService(CommandLineExecutorService.class)
@@ -243,6 +245,10 @@ public class TesseractOCRProvider implements OCRProvider {
             int total = countPages(job);
             int maxPages = maxPages(options);
             int toProcess = maxPages > 0 ? Math.min(total, maxPages) : total;
+            if (job.searchablePdf() && toProcess < total) {
+                throw new NuxeoException("Cannot make a searchable PDF of the blob " + blob.getFilename() + ": "
+                        + total + " pages, more than the limit of " + toProcess, SC_PAYLOAD_TOO_LARGE);
+            }
             long deadline = deadline(start, options.timeLimit());
 
             /*
@@ -255,6 +261,12 @@ public class TesseractOCRProvider implements OCRProvider {
             int done = 0;
             long chunksStart = System.currentTimeMillis();
             while (done < toProcess) {
+                // Fails as soon as the first page tells the PDF cannot be complete in time, not at the timeout
+                if (job.searchablePdf() && deadline != Long.MAX_VALUE && done > 0
+                        && pagesInTime(done, chunksStart, deadline) < toProcess - done) {
+                    throw new NuxeoException("Cannot make a searchable PDF of the blob " + blob.getFilename()
+                            + " in time: " + total + " pages", SC_PAYLOAD_TOO_LARGE);
+                }
                 int size = nextChunkSize(chunkPages, toProcess - done, done, chunksStart, deadline);
                 if (size == 0) {
                     log.debug("OCR stopped by the time limit after page {} of {} for the blob: {}", done, total,
@@ -301,9 +313,16 @@ public class TesseractOCRProvider implements OCRProvider {
         if (done == 0) {
             return 1;
         }
+        return (int) Math.min(size, pagesInTime(done, chunksStart, deadline));
+    }
+
+    /**
+     * @return the number of pages expected to end before the deadline, from the average time of the pages done
+     */
+    protected long pagesInTime(int done, long chunksStart, long deadline) {
         long now = System.currentTimeMillis();
         long perPage = Math.max(1, (now - chunksStart) / done);
-        return (int) Math.min(size, Math.max(0, (deadline - now) / perPage));
+        return Math.max(0, (deadline - now) / perPage);
     }
 
     /**

@@ -45,7 +45,7 @@ OCR is exposed as a **service with pluggable providers**. The plugin ships one p
 - A **TIFF** is first split into one image per page with ImageMagick (`magick`, already in the Nuxeo Docker image), so that every page is OCRed.
 - A **PDF** is first converted to one image per page with `pdftoppm` (poppler-utils, already in the Nuxeo Docker image).
 - The pages are processed by chunks of 10 (`nuxeo.labs.ocr.tesseract.chunk.pages`): the images of a chunk are created, OCRed by one `tesseract` run, then deleted before the next chunk, so a long document never fills the disk with page images. The texts of the chunks make a single text and, on request, their searchable PDFs are merged into one with `pdfunite` (poppler-utils).
-- At most 200 pages are OCRed by default (`nuxeo.labs.ocr.tesseract.max.pages`). The result of a longer document says it is truncated.
+- At most 200 pages are OCRed by default (`nuxeo.labs.ocr.tesseract.max.pages`). The text of a longer document says it is truncated; a searchable PDF of it is refused.
 - Before anything runs, the content of an image is checked against its type: a file declared as an image whose content is not one is rejected (HTTP 400).
 
 > [!NOTE]
@@ -159,7 +159,7 @@ All the properties are optional, have default values and are set in `nuxeo.conf`
 | `nuxeo.labs.ocr.tesseract.dpi` | `300` | Resolution used to convert the PDF pages to images (72 to 600). |
 | `nuxeo.labs.ocr.tesseract.max.dpi` | `400` | Highest `dpi` a caller can pass in `parameters` (72 to 600). A higher value is rejected. Does not apply to `nuxeo.labs.ocr.tesseract.dpi`. |
 | `nuxeo.labs.ocr.tesseract.psm` | `3` | Tesseract page segmentation mode (0 to 13). 3 is the automatic mode. |
-| `nuxeo.labs.ocr.tesseract.max.pages` | `200` | Maximum number of PDF or TIFF pages to OCR, from the first one. 0 means all the pages. The result of a longer document is flagged `truncated`. |
+| `nuxeo.labs.ocr.tesseract.max.pages` | `200` | Maximum number of PDF or TIFF pages to OCR, from the first one. 0 means all the pages. The text of a longer document is flagged `truncated`; `OCR.ToSearchablePDF` fails (413). |
 | `nuxeo.labs.ocr.tesseract.chunk.pages` | `10` | Number of pages converted to images and OCRed at a time. The disk space used by an OCR is that of this number of page images. |
 | `nuxeo.labs.ocr.tesseract.timeout` | `1800s` | Time limit of one command (`30m` also works). Read at startup. |
 | `nuxeo.labs.ocr.tesseract.threads` | `1` | Threads used by one Tesseract process. Read at startup. |
@@ -204,7 +204,7 @@ With `format=json`, the blob holds:
 }
 ```
 
-`truncated` is `true` when the OCR stopped before the end of the document: page limit reached, no time left before the request times out (the OCR starts no new page one minute before), or a failure after the first pages (logged, the text then holds the pages OCRed before it). A searchable PDF is never returned with missing pages: the call fails.
+`truncated` is `true` when the OCR stopped before the end of the document: page limit reached, no time left before the request times out (the OCR starts no new page one minute before), or a failure after the first pages (logged, the text then holds the pages OCRed before it). A searchable PDF is never returned with missing pages: see `OCR.ToSearchablePDF`.
 
 The OCR runs in the request. At most `nuxeo.labs.ocr.sync.max.concurrent` OCRs (2 by default) run at the same time on a Nuxeo node, for this operation and `OCR.ToSearchablePDF` together: above, the call waits up to `nuxeo.labs.ocr.sync.wait` (10 seconds), then fails with a 503 status. Retry later, or use `OCR.ProcessDocuments` and the [automatic OCR](#automatic-ocr) for long documents and volumes.
 
@@ -226,7 +226,7 @@ function run(input, params) {
 
 Input: a blob, or a document. Output: a PDF blob with the page images and an invisible text layer, so the text can be searched, selected and copied. The input is not modified.
 
-Same parameters as `OCR.ExtractText`, without `format`, and the same limit on the OCRs run at the same time. There is no time limit: a long document can make the request time out, use `OCR.ProcessDocuments` and the automatic OCR for those.
+Same parameters as `OCR.ExtractText`, without `format`, and the same limit on the OCRs run at the same time. A searchable PDF is never returned with missing pages: when the document has more pages than the limit of the provider (`nuxeo.labs.ocr.tesseract.max.pages`, 200 by default), or cannot be OCRed before the request times out, the call fails with a 413 status. Tesseract knows it from the page count, or after the first page from the time it took: the call fails then, it does not wait for the timeout. Use `OCR.ProcessDocuments` and the automatic OCR for long documents.
 
 ```javascript
 function run(input, params) {

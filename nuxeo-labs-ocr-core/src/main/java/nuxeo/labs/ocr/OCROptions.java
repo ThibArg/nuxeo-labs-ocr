@@ -27,7 +27,9 @@ import java.util.Map;
  *
  * @param languages the language(s) of the content, in the syntax of the provider (for Tesseract: {@code eng+fra}).
  *            When {@code null} or blank, the provider uses its configured default
- * @param searchablePdf when {@code true}, the provider also returns a searchable PDF (image + invisible text layer)
+ * @param searchablePdf when {@code true}, the provider also returns a searchable PDF (image + invisible text layer).
+ *            Such a PDF never misses pages: when the page or time limit would stop the provider before the end of the
+ *            document, it fails instead, as early as it can tell
  * @param parameters provider-specific parameters (for Tesseract: {@code dpi}, {@code psm}). Never {@code null}
  * @param maxPages maximum number of pages to OCR, from the first one. 0 (or less) leaves the provider's own limit; the
  *            provider applies the lower of the two

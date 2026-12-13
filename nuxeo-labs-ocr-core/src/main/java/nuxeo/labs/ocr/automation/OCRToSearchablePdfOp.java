@@ -30,16 +30,19 @@ import org.nuxeo.ecm.core.api.DocumentModel;
 import org.nuxeo.ecm.core.api.NuxeoException;
 
 import nuxeo.labs.ocr.OCRService;
+import nuxeo.labs.ocr.OCRTimeLimits;
 
 /**
  * Converts a scanned PDF or an image to a searchable PDF (the page images plus an invisible text layer).
  *
  * @since 2025.1
  */
-@Operation(id = OCRToSearchablePdfOp.ID, category = Constants.CAT_CONVERSION, label = "OCR: To Searchable PDF", description = "Runs an OCR on the input blob (or on the blob of the input document, at xpath) and returns a searchable PDF: the page images plus an invisible text layer. The input document is not modified. provider is the name of the OCR provider (the default one if empty). languages depends on the provider; for Tesseract, join the codes with + (eng+fra). When empty, the provider uses its default. parameters holds provider-specific values (Tesseract: dpi, psm). The OCR runs in the request: the number of OCRs run at the same time by this operation and OCR.ExtractText is limited per server (nuxeo.labs.ocr.sync.max.concurrent), above which the call fails with a 503 status.")
+@Operation(id = OCRToSearchablePdfOp.ID, category = Constants.CAT_CONVERSION, label = "OCR: To Searchable PDF", description = "Runs an OCR on the input blob (or on the blob of the input document, at xpath) and returns a searchable PDF: the page images plus an invisible text layer. The input document is not modified. provider is the name of the OCR provider (the default one if empty). languages depends on the provider; for Tesseract, join the codes with + (eng+fra). When empty, the provider uses its default. parameters holds provider-specific values (Tesseract: dpi, psm). The OCR runs in the request: the number of OCRs run at the same time by this operation and OCR.ExtractText is limited per server (nuxeo.labs.ocr.sync.max.concurrent), above which the call fails with a 503 status. A searchable PDF never misses pages: when the document has more pages than the provider's limit, or cannot be OCRed before the request times out, the call fails with a 413 status (Tesseract tells it after the first page). Use OCR.ProcessDocuments for long documents.")
 public class OCRToSearchablePdfOp {
 
     public static final String ID = "OCR.ToSearchablePDF";
+
+    protected static final int SC_PAYLOAD_TOO_LARGE = 413;
 
     @Context
     protected OCRService ocrService;
@@ -63,9 +66,15 @@ public class OCRToSearchablePdfOp {
 
     @OperationMethod
     public Blob run(Blob blob) {
-        // No time limit: a searchable PDF missing pages would not tell it
-        var result = OCROperationHelper.ocr(ocrService, provider, blob,
-                OCROperationHelper.options(languages, true, parameters));
+        // Fails early, rather than at the transaction timeout, when the document cannot be done in time
+        var options = OCROperationHelper.options(languages, true, parameters)
+                                        .withTimeLimit(OCRTimeLimits.beforeTransactionTimeout());
+        var result = OCROperationHelper.ocr(ocrService, provider, blob, options);
+        // A searchable PDF missing pages would not tell it
+        if (result.truncated()) {
+            throw new NuxeoException("The OCR provider " + result.provider() + " did not process all the pages of "
+                    + blob.getFilename() + ", no searchable PDF returned", SC_PAYLOAD_TOO_LARGE);
+        }
         if (result.searchablePdf() == null) {
             throw new NuxeoException("The OCR provider " + result.provider() + " did not return a searchable PDF");
         }

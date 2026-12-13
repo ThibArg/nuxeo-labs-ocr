@@ -173,8 +173,20 @@ public class TestOCROperations {
         assertEquals("application/pdf", result.getMimeType());
         assertEquals(MockOCRProvider.PDF_CONTENT, result.getString());
         assertTrue(MockOCRProvider.lastOptions.searchablePdf());
-        // A searchable PDF cut by a time limit would miss pages without telling it
-        assertNull(MockOCRProvider.lastOptions.timeLimit());
+        // Fails before the request transaction times out, instead of at the timeout
+        assertNotNull(MockOCRProvider.lastOptions.timeLimit());
+    }
+
+    @Test
+    public void testToSearchablePdfTruncatedFails() throws Exception {
+        MockOCRProvider.truncated = true;
+        try {
+            // A searchable PDF missing pages is never returned, whatever the provider
+            var e = assertThrows(NuxeoException.class, () -> run(OCRToSearchablePdfOp.ID, pdf(), mockParams()));
+            assertEquals(413, e.getStatusCode());
+        } finally {
+            MockOCRProvider.truncated = false;
+        }
     }
 
     @Test
