@@ -105,6 +105,8 @@ public class TestOCROperations {
         parameters.put("psm", "6");
         params.put("parameters", parameters);
 
+        // Read before the operation: it only decreases, in whole seconds
+        int ttl = TransactionHelper.getTransactionTimeToLive();
         Blob result = run(OCRExtractTextOp.ID, pdf(), params);
 
         assertEquals("application/json", result.getMimeType());
@@ -121,7 +123,7 @@ public class TestOCROperations {
         // The OCR ends before the request transaction times out
         Duration timeLimit = MockOCRProvider.lastOptions.timeLimit();
         assertNotNull(timeLimit);
-        assertTrue(timeLimit.toSeconds() <= TransactionHelper.getTransactionTimeToLive() - 60);
+        assertTrue(timeLimit.toSeconds() <= ttl - 60);
     }
 
     @Test
