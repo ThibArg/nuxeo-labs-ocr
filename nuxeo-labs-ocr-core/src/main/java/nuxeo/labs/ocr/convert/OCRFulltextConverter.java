@@ -98,11 +98,10 @@ public class OCRFulltextConverter implements Converter {
             if (!enabled) {
                 return extracted;
             }
-            if (OCRPdfTextHelper.hasTextLayer(extracted)) {
+            text = OCRPdfTextHelper.getText(extracted);
+            if (OCRPdfTextHelper.isTextLayer(text)) {
                 return extracted;
             }
-            // A few characters at most, besides whitespace: kept in case the OCR finds nothing
-            text = OCRPdfTextHelper.getText(extracted);
         } else if (!enabled) {
             return new SimpleBlobHolder(Blobs.createBlob(""));
         }

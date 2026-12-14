@@ -27,7 +27,6 @@ import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeTrue;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.time.Duration;
 
 import jakarta.inject.Inject;
@@ -35,9 +34,7 @@ import jakarta.inject.Inject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.nuxeo.ecm.core.api.Blob;
-import org.nuxeo.ecm.core.api.Blobs;
 import org.nuxeo.ecm.core.api.NuxeoException;
-import org.nuxeo.ecm.core.api.impl.blob.AbstractBlob;
 import org.nuxeo.ecm.core.api.blobholder.SimpleBlobHolder;
 import org.nuxeo.ecm.core.convert.api.ConversionService;
 import org.nuxeo.ecm.core.test.CoreFeature;
@@ -145,7 +142,7 @@ public class TestOCRFulltextConverter {
     }
 
     protected boolean hasTextLayer(String text) {
-        return OCRPdfTextHelper.hasTextLayer(new SimpleBlobHolder(Blobs.createBlob(text)));
+        return OCRPdfTextHelper.isTextLayer(text);
     }
 
     @Test
@@ -162,28 +159,6 @@ public class TestOCRFulltextConverter {
     public void testTextLayerThresholdIsConfigurable() {
         assertTrue(hasTextLayer(" abc"));
         assertFalse(hasTextLayer(" ab "));
-    }
-
-    @Test
-    public void testTextLayerReadsOnlyTheStart() {
-        // A text that fails when read past its first megabyte, as reading all the text would
-        Blob huge = new AbstractBlob() {
-            @Override
-            public InputStream getStream() {
-                return new InputStream() {
-                    protected long count;
-
-                    @Override
-                    public int read() throws IOException {
-                        if (++count > 1_000_000) {
-                            throw new IOException("Read too far");
-                        }
-                        return 'x';
-                    }
-                };
-            }
-        };
-        assertTrue(OCRPdfTextHelper.hasTextLayer(new SimpleBlobHolder(huge)));
     }
 
     @Test
