@@ -40,7 +40,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.imageio.ImageIO;
@@ -106,7 +105,7 @@ public class TestTesseractOCRProvider {
         assumeTrue("tesseract is not installed", provider.isAvailable());
         for (String command : new String[] { TesseractOCRProvider.CMD_PDFTOPPM, TesseractOCRProvider.CMD_PDFINFO,
                 TesseractOCRProvider.CMD_PDFUNITE, TesseractOCRProvider.CMD_PDF_BOXES,
-                TesseractOCRProvider.CMD_IMAGE_SIZE, TesseractOCRProvider.CMD_IMAGE_RESIZE }) {
+                TesseractOCRProvider.CMD_IMAGE_SIZE }) {
             assumeTrue(command + " is not installed",
                     commandLineService.getCommandAvailability(command).isAvailable());
         }
@@ -395,12 +394,6 @@ public class TestTesseractOCRProvider {
         };
     }
 
-    protected static void assertWithin(List<Dimension> images, long maxPixels) {
-        for (Dimension image : images) {
-            assertTrue(image.toString(), (long) image.width * image.height <= maxPixels);
-        }
-    }
-
     @Test
     @WithFrameworkProperty(name = TesseractOCRProvider.PROP_MAX_PIXELS, value = "3000000")
     public void testOversizedPdfPage() throws Exception {
@@ -410,20 +403,20 @@ public class TestTesseractOCRProvider {
         // Page 1: 800 x 200 pts, 3334 x 834 pixels at 300 dpi, within the limit. Page 2: 2400 x 600 pts, 25 million
         // pixels at 300 dpi, though its CropBox (the size printed by pdfinfo) is the one of page 1
         Blob blob = OCRTestUtils.largePagePdfBlob(TEXT_1, TEXT_2, 3);
-        OCRResult result = recordingProvider(execs, images).ocr(blob, OCROptions.text("eng"));
+        var e = assertThrows(NuxeoException.class,
+                () -> recordingProvider(execs, images).ocr(blob, OCROptions.text("eng")));
+        assertEquals(413, e.getStatusCode());
+        // Refused before any page is converted or OCRed, also the page within the limit
+        assertTrue(execs.toString(),
+                execs.stream()
+                     .map(Exec::command)
+                     .noneMatch(c -> c.equals(TesseractOCRProvider.CMD_PDFTOPPM)
+                             || c.equals(TesseractOCRProvider.CMD_TESSERACT)));
 
-        // 103 dpi: 3434 x 859 pixels, the highest dpi within the limit (104 dpi: 3467 x 867)
-        List<String> rasterized = execs.stream()
-                                       .filter(e -> TesseractOCRProvider.CMD_PDFTOPPM.equals(e.command()))
-                                       .map(e -> e.params().get("firstPage") + "-" + e.params().get("lastPage")
-                                               + "@" + e.params().get("dpi"))
-                                       .toList();
-        assertEquals(List.of("1-1@300", "2-2@103"), rasterized);
-        assertEquals(List.of(new Dimension(3334, 834), new Dimension(3434, 859)), images);
-        assertWithin(images, 3_000_000);
+        // At 100 dpi, page 2 is 3334 x 834 pixels: within the limit, the PDF is OCRed
+        OCRResult result = provider.ocr(blob,
+                new OCROptions("eng", false, Map.of(TesseractOCRProvider.PARAM_DPI, "100")));
         assertEquals(2, result.pageCount());
-        String text = result.text();
-        assertTrue(text, text.indexOf(TEXT_1) >= 0 && text.indexOf(TEXT_1) < text.indexOf(TEXT_2));
     }
 
     @Test
@@ -433,12 +426,12 @@ public class TestTesseractOCRProvider {
         var execs = new ArrayList<Exec>();
         var images = new ArrayList<Dimension>();
         // 1600 x 400: 640,000 pixels
-        OCRResult result = recordingProvider(execs, images).ocr(OCRTestUtils.imageBlob(TEXT_1),
-                OCROptions.text("eng"));
-        // Same ratio, rounded down: 298,935 pixels
-        assertEquals(List.of(new Dimension(1095, 273)), images);
-        assertEquals(1, execs.stream().filter(e -> TesseractOCRProvider.CMD_IMAGE_RESIZE.equals(e.command())).count());
-        assertTrue(result.text(), result.text().contains(TEXT_1));
+        Blob blob = OCRTestUtils.imageBlob(TEXT_1);
+        var e = assertThrows(NuxeoException.class,
+                () -> recordingProvider(execs, images).ocr(blob, OCROptions.text("eng")));
+        assertEquals(413, e.getStatusCode());
+        // The size is read, nothing is sent to Tesseract
+        assertEquals(List.of(TesseractOCRProvider.CMD_IMAGE_SIZE), execs.stream().map(Exec::command).toList());
     }
 
     @Test
@@ -449,28 +442,19 @@ public class TestTesseractOCRProvider {
         var images = new ArrayList<Dimension>();
         // Page 2: 2400 x 600, 1.44 million pixels
         Blob blob = OCRTestUtils.tiffBlob(new float[] { 1, 1.5f, 1 }, TEXT_1, TEXT_2, TEXT_3);
-        OCRResult result = recordingProvider(execs, images).ocr(blob, OCROptions.searchablePdf("eng"));
+        var e = assertThrows(NuxeoException.class,
+                () -> recordingProvider(execs, images).ocr(blob, OCROptions.text("eng")));
+        assertEquals(413, e.getStatusCode());
+        // Refused before any page is split or OCRed, also the pages within the limit
+        assertTrue(execs.toString(),
+                execs.stream()
+                     .map(Exec::command)
+                     .noneMatch(c -> c.equals(TesseractOCRProvider.CMD_TIFF_SPLIT)
+                             || c.equals(TesseractOCRProvider.CMD_TESSERACT)));
 
-        // Only page 2 is downscaled, the pages stay in order
-        assertEquals(3, images.size());
-        assertEquals(new Dimension(1600, 400), images.get(0));
-        assertEquals(new Dimension(1600, 400), images.get(2));
-        Dimension downscaled = images.get(1);
-        assertTrue(downscaled.toString(), downscaled.width < 2400 && downscaled.width >= 1990);
-        assertWithin(images, 1_000_000);
-        List<String> commands = execs.stream()
-                                     .filter(e -> e.command().equals(TesseractOCRProvider.CMD_TIFF_SPLIT)
-                                             || e.command().equals(TesseractOCRProvider.CMD_IMAGE_RESIZE))
-                                     .map(e -> e.command() + Objects.toString(e.params().get("pages"), "")
-                                             + Objects.toString(e.params().get("frames"), ""))
-                                     .toList();
-        assertEquals(List.of(TesseractOCRProvider.CMD_TIFF_SPLIT + "[0-0]",
-                TesseractOCRProvider.CMD_IMAGE_RESIZE + "[1-1]", TesseractOCRProvider.CMD_TIFF_SPLIT + "[2-2]"),
-                commands);
-        String text = result.text();
-        assertTrue(text, text.indexOf(TEXT_1) >= 0 && text.indexOf(TEXT_1) < text.indexOf(TEXT_2)
-                && text.indexOf(TEXT_2) < text.indexOf(TEXT_3));
-        assertEquals(3, OCRTestUtils.pdfPageCount(result.searchablePdf()));
+        // Without the oversized page, the TIFF is OCRed
+        OCRResult result = provider.ocr(OCRTestUtils.tiffBlob(TEXT_1, TEXT_3), OCROptions.text("eng"));
+        assertEquals(2, result.pageCount());
     }
 
     @Test

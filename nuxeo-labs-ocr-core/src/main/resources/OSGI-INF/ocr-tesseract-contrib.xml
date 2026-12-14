@@ -55,7 +55,7 @@
 
     <!--
       Prints the boxes of the pages #{firstPage} to #{lastPage} of a PDF. The MediaBox is the area pdftoppm renders,
-      used to keep a page image within nuxeo.labs.ocr.tesseract.max.pixels.
+      used to refuse a page whose image would exceed nuxeo.labs.ocr.tesseract.max.pixels.
     -->
     <command name="ocr-pdfinfo-boxes" enabled="true">
       <commandLine>pdfinfo</commandLine>
@@ -88,25 +88,12 @@
     </command>
 
     <!--
-      Prints the width, height, densities and density units of the frames #{frames} ([0-9], 0-based) of an image, one
-      line per frame. -ping: the pixels are not read. #{imageType} (png, jpeg, tiff, bmp) makes ImageMagick read the
-      file as this type only.
+      Prints the width and height of the frames #{frames} ([0-9], 0-based) of an image, one line per frame. -ping: the
+      pixels are not read. #{imageType} (png, jpeg, tiff, bmp) makes ImageMagick read the file as this type only.
     -->
     <command name="ocr-image-size" enabled="true">
       <commandLine>magick</commandLine>
-      <parameterString>identify -ping -quiet -format "%w %h %x %y %U\n" #{imageType}:#{inputFilePath}#{frames}</parameterString>
-      <testParameterString>-version</testParameterString>
-      <timeout>${nuxeo.labs.ocr.tesseract.timeout:=1800s}</timeout>
-      <installationDirective>ImageMagick 7 (magick) must be installed, it is part of the Nuxeo Docker image.</installationDirective>
-    </command>
-
-    <!--
-      Downscales a page larger than nuxeo.labs.ocr.tesseract.max.pixels. #{options} is a list built by
-      TesseractOCRProvider: -resize WxH!, then -density when the image has one. Same -limit options as ocr-tiff-split.
-    -->
-    <command name="ocr-image-resize" enabled="true">
-      <commandLine>magick</commandLine>
-      <parameterString>-limit memory 256MiB -limit area 64MP -define registry:temporary-path=#{tempDir} -quiet #{imageType}:#{inputFilePath}#{frames} #{options} #{outputFilePath}</parameterString>
+      <parameterString>identify -ping -quiet -format "%w %h\n" #{imageType}:#{inputFilePath}#{frames}</parameterString>
       <testParameterString>-version</testParameterString>
       <timeout>${nuxeo.labs.ocr.tesseract.timeout:=1800s}</timeout>
       <installationDirective>ImageMagick 7 (magick) must be installed, it is part of the Nuxeo Docker image.</installationDirective>
