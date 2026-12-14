@@ -130,7 +130,7 @@ The `ocrDone` row:
 - `<require>all</require>` on purpose: Web UI copies `messages-fr.json` to `-fr-FR`/`-fr-CA`, and `nuxeo-platform-lang`/`-lang-ext` copy files over `messages.properties`, `messages_en`, `messages_fr`. Appending before them would be erased. Do not replace it with `<require>org.nuxeo.web.ui</require>` (that also logs an "Unknown bundle" error without Web UI).
 - `<append>` merges two JSON files key by key (Jackson): an invalid JSON file breaks the deployment. `.properties` files are appended as text: ASCII only, other characters as `\u00e9` escapes.
 - Only English and French. Web UI has no per-key fallback to English: in other languages it shows the key.
-- Never verified on a running server (fragment, display): the README says so.
+- Verified on a Nuxeo 2025.30 server (December 2026): the keys are appended to the 4 Web UI JSON files (`fr-FR`/`fr-CA` included) and to the 3 `.properties` files. The display in Web UI was not checked: the README says so.
 
 ## Testing
 

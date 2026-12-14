@@ -78,7 +78,7 @@ Then install the plugin as any other Marketplace package.
 To check the installation, call the `OCR.GetInfo` operation: it tells if Tesseract is available and lists the installed languages.
 
 > [!NOTE]
-> The Nuxeo LTS 2025 image is based on Oracle Linux 9, whose repositories provide **Tesseract 4.1.1** (the LSTM engine, same engine family as Tesseract 5). The commands the plugin runs were checked with 4.1.1 in a Nuxeo 2025.28 image, except those added later and not checked in an image yet: the split of TIFF files (`ocr-tiff-split`, `ocr-tiff-pages`, ImageMagick), the processing by chunks (`ocr-pdfinfo`, `ocr-pdfunite`, page range of `ocr-pdftoppm`) and the limit on the pixels of a page (`ocr-pdfinfo-boxes`, `ocr-image-size`). The unit tests run with 5.5 on macOS. If you need Tesseract 5 in the image, build it from source in your Dockerfile: the plugin only needs a `tesseract` command in the `PATH`.
+> The Nuxeo LTS 2025 image is based on Oracle Linux 9, whose repositories provide **Tesseract 4.1.1** (the LSTM engine, same engine family as Tesseract 5). The commands the plugin runs were checked with 4.1.1 in a Nuxeo 2025.30 image (ImageMagick 7.1.1, poppler 21.01), through the operations, the automatic OCR (also of Picture documents) and the fulltext option. The unit tests run with 5.5 on macOS. If you need Tesseract 5 in the image, build it from source in your Dockerfile: the plugin only needs a `tesseract` command in the `PATH`.
 
 ### 2. Languages
 
@@ -444,7 +444,7 @@ The event is translated in English and French:
 - In the other languages, Web UI shows the translation keys (`eventType.ocrDone`, `activity.ocrDone`). To translate them, add these keys to the `messages-<language>.json` file of Web UI, for example from a Nuxeo Studio project.
 
 > [!NOTE]
-> The audit entry and the value added to the vocabulary were checked by the unit tests, with the in-memory audit of Nuxeo. It was **not verified** on a running server, the translations in Web UI neither: check how the entry shows in your audit before relying on it.
+> The audit entry, the value added to the vocabulary and the translations deployed to the server were checked on a Nuxeo 2025.30 server, with the OpenSearch audit. How the entry shows in the screens of Web UI was **not verified**: check it before relying on it.
 
 ### OCR Existing Documents
 
