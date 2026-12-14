@@ -193,7 +193,6 @@ public class TestOCROperations {
 
     @Test
     @WithFrameworkProperty(name = OCROperationHelper.PROP_SYNC_MAX_CONCURRENT, value = "1")
-    @WithFrameworkProperty(name = OCROperationHelper.PROP_SYNC_WAIT, value = "1s")
     public void testTooManyConcurrentOCRs() throws Exception {
         MockOCRProvider.started = new CountDownLatch(1);
         MockOCRProvider.release = new CountDownLatch(1);
@@ -216,58 +215,6 @@ public class TestOCROperations {
         }
         // The OCR that ended released its place
         assertEquals("application/json", run(OCRExtractTextOp.ID, pdf(), mockParams()).getMimeType());
-    }
-
-    @Test
-    @WithFrameworkProperty(name = OCROperationHelper.PROP_SYNC_MAX_CONCURRENT, value = "1")
-    @WithFrameworkProperty(name = OCROperationHelper.PROP_SYNC_WAIT, value = "10s")
-    public void testTimeLimitCountsTheWaitForAPlace() throws Exception {
-        checkTimeLimitCountsTheWaitForAPlace(OCRExtractTextOp.ID);
-        checkTimeLimitCountsTheWaitForAPlace(OCRToSearchablePdfOp.ID);
-    }
-
-    protected void checkTimeLimitCountsTheWaitForAPlace(String operationId) throws Exception {
-        long waitMs = 2000;
-        var started = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
-        MockOCRProvider.started = started;
-        MockOCRProvider.release = release;
-        Blob blob = pdf();
-        var running = new Thread(() -> OCROperationHelper.ocr(Framework.getService(OCRService.class),
-                MockOCRProvider.NAME, blob, OCROptions.DEFAULT));
-        var releasing = new Thread(() -> {
-            try {
-                Thread.sleep(waitMs);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-            release.countDown();
-        });
-        int ttl;
-        long elapsed;
-        try {
-            running.start();
-            assertTrue(started.await(10, TimeUnit.SECONDS));
-
-            ttl = TransactionHelper.getTransactionTimeToLive();
-            assertTrue(ttl > 70);
-            long start = System.currentTimeMillis();
-            releasing.start();
-            run(operationId, pdf(), mockParams());
-            elapsed = System.currentTimeMillis() - start;
-        } finally {
-            release.countDown();
-            running.join(10_000);
-            releasing.join(10_000);
-            MockOCRProvider.started = null;
-            MockOCRProvider.release = null;
-        }
-        // The call waited for the running OCR, and this wait was taken off its time limit
-        assertTrue(elapsed >= waitMs);
-        Duration timeLimit = MockOCRProvider.lastOptions.timeLimit();
-        assertNotNull(timeLimit);
-        assertTrue(operationId + ": " + timeLimit + ", ttl " + ttl,
-                timeLimit.toSeconds() <= ttl - 60 - waitMs / 1000);
     }
 
     @Test

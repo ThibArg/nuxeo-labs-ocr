@@ -39,7 +39,6 @@ import org.nuxeo.ecm.core.convert.extension.ConverterDescriptor;
 import org.nuxeo.ecm.platform.mimetype.interfaces.MimetypeRegistry;
 import org.nuxeo.runtime.api.Framework;
 
-import nuxeo.labs.ocr.OCRConcurrencyLimit;
 import nuxeo.labs.ocr.OCROptions;
 import nuxeo.labs.ocr.OCRPdfTextHelper;
 import nuxeo.labs.ocr.OCRService;
@@ -60,8 +59,7 @@ import nuxeo.labs.ocr.OCRTimeLimits;
  * </ul>
  * The OCR runs in the transaction of the fulltext extraction: it is bounded by {@value #PROP_MAX_PAGES} pages and by
  * {@value #PROP_MAX_DURATION}, and always ends before the transaction times out (see {@link OCRTimeLimits}). Only the
- * pages processed are indexed. At most {@value #PROP_MAX_CONCURRENT} OCRs run at the same time: above, the blob is
- * indexed without OCR. An OCR failure is logged and never breaks the indexing.
+ * pages processed are indexed. An OCR failure is logged and never breaks the indexing.
  *
  * @since 2025.1
  */
@@ -80,16 +78,6 @@ public class OCRFulltextConverter implements Converter {
     public static final String PROP_MAX_DURATION = "nuxeo.labs.ocr.fulltext.max.duration";
 
     public static final Duration DEFAULT_MAX_DURATION = Duration.ofSeconds(120);
-
-    /**
-     * Maximum number of OCRs run at the same time for the fulltext on this node, 0 for no limit. Read at each call.
-     * Above, a blob is indexed as without the plugin (the {@code pdf2text} text of a PDF, nothing for an image).
-     */
-    public static final String PROP_MAX_CONCURRENT = "nuxeo.labs.ocr.fulltext.max.concurrent";
-
-    public static final int DEFAULT_MAX_CONCURRENT = 1;
-
-    protected static final OCRConcurrencyLimit LIMIT = new OCRConcurrencyLimit();
 
     /** No OCR is started with less time than this before the transaction timeout. */
     public static final Duration MIN_DURATION = Duration.ofSeconds(10);
@@ -125,17 +113,9 @@ public class OCRFulltextConverter implements Converter {
                     blob.getFilename());
             return new SimpleBlobHolder(Blobs.createBlob(text));
         }
-        // Never waits for a permit: the extraction holds a thread of the common queue, or of a request
-        int permits = OCRConcurrencyLimit.intProperty(PROP_MAX_CONCURRENT, DEFAULT_MAX_CONCURRENT);
-        OCRConcurrencyLimit.Permit permit = LIMIT.tryAcquire(permits);
-        if (permit == null) {
-            log.warn("{} fulltext OCR(s) already in progress, the blob {} is indexed without OCR", permits,
-                    blob.getFilename());
-            return new SimpleBlobHolder(Blobs.createBlob(text));
-        }
         var options = OCROptions.DEFAULT.withMaxPages(maxPages()).withTimeLimit(timeLimit);
         long start = System.currentTimeMillis();
-        try (permit) {
+        try {
             var result = Framework.getService(OCRService.class).ocr(blob, options);
             if (StringUtils.isNotBlank(result.text())) {
                 text = result.text();

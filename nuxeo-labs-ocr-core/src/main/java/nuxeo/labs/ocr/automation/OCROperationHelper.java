@@ -21,11 +21,12 @@ package nuxeo.labs.ocr.automation;
 
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.nuxeo.common.utils.DurationUtils;
 import org.nuxeo.ecm.automation.core.util.Properties;
 import org.nuxeo.ecm.core.api.Blob;
 import org.nuxeo.ecm.core.api.Blobs;
@@ -36,7 +37,6 @@ import org.nuxeo.runtime.api.Framework;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import nuxeo.labs.ocr.OCRConcurrencyLimit;
 import nuxeo.labs.ocr.OCROptions;
 import nuxeo.labs.ocr.OCRResult;
 import nuxeo.labs.ocr.OCRService;
@@ -61,18 +61,17 @@ public class OCROperationHelper {
 
     public static final int DEFAULT_SYNC_MAX_CONCURRENT = 2;
 
-    /** nuxeo.conf property: how long a call waits for one of the OCRs in progress to end before failing. */
-    public static final String PROP_SYNC_WAIT = "nuxeo.labs.ocr.sync.wait";
-
-    public static final Duration DEFAULT_SYNC_WAIT = Duration.ofSeconds(10);
-
     protected static final ObjectMapper MAPPER = new ObjectMapper();
 
     protected static final int SC_BAD_REQUEST = 400;
 
     protected static final int SC_SERVICE_UNAVAILABLE = 503;
 
-    protected static final OCRConcurrencyLimit LIMIT = new OCRConcurrencyLimit();
+    protected record Limit(int permits, Semaphore semaphore) {
+    }
+
+    // Replaced when the configured number changes: a call in progress releases the semaphore it acquired
+    protected static final AtomicReference<Limit> LIMIT = new AtomicReference<>();
 
     private OCROperationHelper() {
         // Utility class
@@ -96,30 +95,40 @@ public class OCROperationHelper {
 
     /**
      * Runs the OCR of a synchronous operation, at most {@link #PROP_SYNC_MAX_CONCURRENT} at the same time on this
-     * node.
-     * <p>
-     * Once a place is acquired, the time limit of the options is lowered to the time left before the current
-     * transaction times out ({@link OCRTimeLimits#beforeTransactionTimeout()}): the wait for a place is taken off it.
+     * node. The time limit of the options is lowered to the time left before the current transaction times out
+     * ({@link OCRTimeLimits#beforeTransactionTimeout()}).
      *
-     * @throws NuxeoException with a 503 status when the limit is still reached after {@link #PROP_SYNC_WAIT}
+     * @throws NuxeoException with a 503 status when the limit is reached: the call does not wait
      */
     public static OCRResult ocr(OCRService ocrService, String provider, Blob blob, OCROptions options) {
-        int permits = OCRConcurrencyLimit.intProperty(PROP_SYNC_MAX_CONCURRENT, DEFAULT_SYNC_MAX_CONCURRENT);
-        Duration wait = DurationUtils.parsePositive(StringUtils.strip(Framework.getProperty(PROP_SYNC_WAIT)),
-                DEFAULT_SYNC_WAIT);
-        OCRConcurrencyLimit.Permit permit;
-        try {
-            permit = LIMIT.tryAcquire(permits, wait);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new NuxeoException(e);
+        int permits = maxConcurrent();
+        if (permits <= 0) {
+            return ocrService.ocr(provider, blob, beforeTransactionTimeout(options));
         }
-        if (permit == null) {
-            log.debug("{} OCRs in progress for {}, request rejected", permits, wait);
+        Semaphore semaphore = LIMIT.updateAndGet(limit -> limit != null && limit.permits() == permits ? limit
+                : new Limit(permits, new Semaphore(permits))).semaphore();
+        if (!semaphore.tryAcquire()) {
+            log.debug("{} OCRs in progress, request rejected", permits);
             throw new NuxeoException("Too many OCR requests in progress, retry later", SC_SERVICE_UNAVAILABLE);
         }
-        try (permit) {
+        try {
             return ocrService.ocr(provider, blob, beforeTransactionTimeout(options));
+        } finally {
+            semaphore.release();
+        }
+    }
+
+    protected static int maxConcurrent() {
+        String raw = Framework.getProperty(PROP_SYNC_MAX_CONCURRENT);
+        if (StringUtils.isBlank(raw)) {
+            return DEFAULT_SYNC_MAX_CONCURRENT;
+        }
+        try {
+            return Integer.parseInt(raw.strip());
+        } catch (NumberFormatException e) {
+            log.warn("Invalid value for {}: {}, using {}", PROP_SYNC_MAX_CONCURRENT, raw,
+                    DEFAULT_SYNC_MAX_CONCURRENT);
+            return DEFAULT_SYNC_MAX_CONCURRENT;
         }
     }
 

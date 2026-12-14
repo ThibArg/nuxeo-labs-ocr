@@ -166,7 +166,6 @@ All the properties are optional, have default values and are set in `nuxeo.conf`
 | `nuxeo.labs.ocr.tesseract.timeout` | `1800s` | Time limit of one command (`30m` also works). Read at startup. |
 | `nuxeo.labs.ocr.tesseract.threads` | `1` | Threads used by one Tesseract process. Read at startup. |
 | `nuxeo.labs.ocr.sync.max.concurrent` | `2` | Maximum number of OCRs run at the same time by `OCR.ExtractText` and `OCR.ToSearchablePDF`, per Nuxeo node. 0 means no limit. |
-| `nuxeo.labs.ocr.sync.wait` | `10s` | How long a call to these operations waits for a running OCR to end, when the limit is reached, before failing with a 503 status. |
 | `nuxeo.labs.ocr.automatic.enabled` | `false` | OCR documents automatically when their file is created or replaced. Read at startup. See [Automatic OCR](#automatic-ocr), and [which one to use](#automatic-ocr-vs-fulltext). |
 | `nuxeo.labs.ocr.automatic.pictures.enabled` | `false` | With the automatic OCR, OCR the Picture documents from one of their views. Read at startup. See [Picture Documents](#picture-documents). |
 | `nuxeo.labs.ocr.automatic.threads` | `2` | Number of automatic OCRs running at the same time, per Nuxeo node. Read at startup. |
@@ -175,7 +174,6 @@ All the properties are optional, have default values and are set in `nuxeo.conf`
 | `nuxeo.labs.ocr.fulltext.enabled` | `false` | OCR scanned PDFs and images for the fulltext index. See [Fulltext Indexing of Scans](#fulltext-indexing-of-scans), and [which one to use](#automatic-ocr-vs-fulltext). |
 | `nuxeo.labs.ocr.fulltext.max.pages` | `30` | With the fulltext option, maximum number of pages OCRed per file, from the first one. 0 leaves `nuxeo.labs.ocr.tesseract.max.pages`. |
 | `nuxeo.labs.ocr.fulltext.max.duration` | `120s` | With the fulltext option, time after which the OCR of a file starts no new page (`2m` also works). |
-| `nuxeo.labs.ocr.fulltext.max.concurrent` | `1` | With the fulltext option, maximum number of OCRs run at the same time, per Nuxeo node. Above, a file is indexed without OCR (WARN). 0 means no limit. |
 | `nuxeo.labs.ocr.pdf.min.chars` | `50` | A PDF whose text is shorter than this (whitespace around it not counted) is considered a scan and is OCRed. Only the start of the extracted text is read for this check. Used by the automatic OCR and by the fulltext option. |
 
 ## Automation Operations
@@ -209,7 +207,7 @@ With `format=json`, the blob holds:
 
 `truncated` is `true` when the OCR stopped before the end of the document: page limit reached, or no time left before the request times out (the OCR starts no new page one minute before). A searchable PDF is never returned with missing pages: see `OCR.ToSearchablePDF`.
 
-The OCR runs in the request. At most `nuxeo.labs.ocr.sync.max.concurrent` OCRs (2 by default) run at the same time on a Nuxeo node, for this operation and `OCR.ToSearchablePDF` together: above, the call waits up to `nuxeo.labs.ocr.sync.wait` (10 seconds), then fails with a 503 status. The time waited counts: the OCR still starts no new page one minute before the request times out. Retry later, or use `OCR.ProcessDocuments` and the [automatic OCR](#automatic-ocr) for long documents and volumes.
+The OCR runs in the request. At most `nuxeo.labs.ocr.sync.max.concurrent` OCRs (2 by default) run at the same time on a Nuxeo node, for this operation and `OCR.ToSearchablePDF` together: above, the call fails at once with a 503 status (no wait). Retry later, or use `OCR.ProcessDocuments` and the [automatic OCR](#automatic-ocr) for long documents and volumes.
 
 Example, in Automation Scripting:
 
@@ -516,9 +514,9 @@ It uses the default provider and its default languages. An OCR failure is logged
 
 The OCR runs inside the transaction of the text extraction, so it is bounded: at most 30 pages (`nuxeo.labs.ocr.fulltext.max.pages`), no new page started after 120 seconds (`nuxeo.labs.ocr.fulltext.max.duration`), and it always ends at least one minute before the transaction times out. Only the pages OCRed are indexed (an INFO line is logged when a file is cut). With less than 10 seconds left in the transaction, the file is not OCRed (WARN). For long scans you need to search entirely, use the [automatic OCR](#automatic-ocr).
 
-At most `nuxeo.labs.ocr.fulltext.max.concurrent` OCRs (1 by default) run at the same time on a Nuxeo node. The text extraction runs in the `common` work queue of Nuxeo (4 threads by default), shared with other background tasks (notifications, conversions, ...), and a conversion to text requested by a client (REST `@convert`, `Blob.Convert`) runs in the request: this keeps both from being taken up by OCRs. When the limit is reached, the file is not OCRed and is indexed as without the plugin (the text Nuxeo finds in a PDF, nothing for an image), with a WARN, without waiting. Raise the limit only with the number of CPU cores, and keep it below the threads of the `common` queue (`nuxeo.work.queue.common.threads`).
+The text extraction runs in the `common` work queue of Nuxeo (4 threads by default), shared with other background tasks (notifications, conversions, ...), and a conversion to text requested by a client (REST `@convert`, `Blob.Convert`) runs in the request. Each scan holds its thread for the time of its OCR, within the limits above. For volumes, use the [automatic OCR](#automatic-ocr).
 
-A file indexed without OCR (time or concurrency limit, OCR failure) is not retried. Note that Nuxeo caches the result of a conversion by file digest (`nuxeo.conversion.cache.*`): a new extraction of the same file can return the cached text until the cache drops it or Nuxeo restarts. For scans that must be found, use the [automatic OCR](#automatic-ocr).
+A file indexed without OCR (time limit, OCR failure) is not retried. Note that Nuxeo caches the result of a conversion by file digest (`nuxeo.conversion.cache.*`): a new extraction of the same file can return the cached text until the cache drops it or Nuxeo restarts. For scans that must be found, use the [automatic OCR](#automatic-ocr).
 
 > [!WARNING]
 > **Existing documents and the `extractBinaryFulltext` bulk action.** This bulk action of Nuxeo processes the documents by batches of 10, and **a batch shares a single transaction** (5 minutes by default). The time limit above applies to the time left in that transaction: the first long scans of a batch use it up, and the next documents of the batch are indexed without OCR (one WARN each, the bulk command still ends as successful). It is fine for a few short scans per batch. To OCR existing scans in volume, use the [automatic OCR](#automatic-ocr) and `OCR.ProcessDocuments`, which run outside any transaction.
