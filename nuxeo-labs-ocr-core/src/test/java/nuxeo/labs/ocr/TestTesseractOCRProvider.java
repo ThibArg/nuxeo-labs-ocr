@@ -239,16 +239,17 @@ public class TestTesseractOCRProvider {
     }
 
     @Test
+    @WithFrameworkProperty(name = TesseractOCRProvider.PROP_CHUNK_PAGES, value = "1")
     public void testTimeLimit() throws Exception {
         assumeTesseract();
         Blob blob = OCRTestUtils.scannedPdfBlob(TEXT_1, TEXT_2, TEXT_3);
-        // Enough time: the first page alone, then the others
+        // Enough time: all the pages
         OCRResult result = provider.ocr(blob, OCROptions.text("eng").withTimeLimit(Duration.ofMinutes(5)));
         assertEquals(3, result.pageCount());
         assertFalse(result.truncated());
         assertTrue(result.text(), result.text().contains(TEXT_3));
 
-        // The first page is always OCRed, the next one is not expected to end in time
+        // The first chunk (one page here) always runs, no other is started after the limit
         result = provider.ocr(blob, OCROptions.text("eng").withTimeLimit(Duration.ofMillis(1)));
         assertEquals(1, result.pageCount());
         assertTrue(result.truncated());
@@ -327,7 +328,8 @@ public class TestTesseractOCRProvider {
     }
 
     @Test
-    public void testSearchablePdfFailsFastOnTimeLimit() throws Exception {
+    @WithFrameworkProperty(name = TesseractOCRProvider.PROP_CHUNK_PAGES, value = "1")
+    public void testSearchablePdfFailsOnTimeLimit() throws Exception {
         assumeTesseract();
         var runs = new AtomicInteger();
         var counting = countingProvider(runs);
@@ -335,7 +337,7 @@ public class TestTesseractOCRProvider {
         var e = assertThrows(NuxeoException.class,
                 () -> counting.ocr(blob, OCROptions.searchablePdf("eng").withTimeLimit(Duration.ofMillis(1))));
         assertEquals(413, e.getStatusCode());
-        // The first page tells the others cannot end in time: no other page is started
+        // The limit is reached after the first chunk (one page here): no other is started
         assertEquals(1, runs.get());
 
         // Enough time: complete

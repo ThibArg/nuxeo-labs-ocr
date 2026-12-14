@@ -227,7 +227,7 @@ function run(input, params) {
 
 Input: a blob, or a document. Output: a PDF blob with the page images and an invisible text layer, so the text can be searched, selected and copied. The input is not modified.
 
-Same parameters as `OCR.ExtractText`, without `format`, and the same limit on the OCRs run at the same time. A searchable PDF is never returned with missing pages: when the document has more pages than the limit of the provider (`nuxeo.labs.ocr.tesseract.max.pages`, 200 by default), or cannot be OCRed before the request times out, the call fails with a 413 status. Tesseract knows it from the page count, or after the first page from the time it took: the call fails then, it does not wait for the timeout. Use `OCR.ProcessDocuments` and the automatic OCR for long documents.
+Same parameters as `OCR.ExtractText`, without `format`, and the same limit on the OCRs run at the same time. A searchable PDF is never returned with missing pages: when the document has more pages than the limit of the provider (`nuxeo.labs.ocr.tesseract.max.pages`, 200 by default), or cannot be OCRed before the request times out, the call fails with a 413 status. Tesseract knows it from the page count, or when the time limit is reached (one minute before the request times out): the call fails then, it does not wait for the timeout. Use `OCR.ProcessDocuments` and the automatic OCR for long documents.
 
 ```javascript
 function run(input, params) {

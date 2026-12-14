@@ -70,7 +70,8 @@ import nuxeo.labs.ocr.OCRResult;
  * <p>
  * The pages are processed by chunks of {@link #PROP_CHUNK_PAGES} pages, up to {@link #PROP_MAX_PAGES} and to the
  * limits of the call: the texts of the chunks are appended, and their searchable PDFs, on request, are merged with
- * {@code pdfunite} (poppler-utils). With a time limit, no chunk is started that is not expected to end in time.
+ * {@code pdfunite} (poppler-utils). With a time limit, no chunk is started after it: the limit is checked between
+ * chunks, and the first chunk always runs.
  * <p>
  * The commands are declared in {@code OSGI-INF/ocr-tesseract-contrib.xml} and can be overridden there. The
  * configuration is read from nuxeo.conf at each call, see the {@code PROP_} constants.
@@ -301,21 +302,19 @@ public class TesseractOCRProvider implements OCRProvider {
             var text = new StringBuilder();
             var parts = new ArrayList<Path>();
             int done = 0;
-            long chunksStart = System.currentTimeMillis();
             while (done < toProcess) {
-                // Fails as soon as the first page tells the PDF cannot be complete in time, not at the timeout
-                if (job.searchablePdf() && deadline != Long.MAX_VALUE && done > 0
-                        && pagesInTime(done, chunksStart, deadline) < toProcess - done) {
-                    throw new NuxeoException("Cannot make a searchable PDF of the blob " + blob.getFilename()
-                            + " in time: " + total + " pages", SC_PAYLOAD_TOO_LARGE);
-                }
-                int size = nextChunkSize(chunkPages, toProcess - done, done, chunksStart, deadline);
-                if (size == 0) {
+                // The first chunk always runs. After the time limit, no new chunk is started
+                if (done > 0 && System.currentTimeMillis() >= deadline) {
+                    if (job.searchablePdf()) {
+                        // A searchable PDF never misses pages
+                        throw new NuxeoException("Cannot make a searchable PDF of the blob " + blob.getFilename()
+                                + " in time: " + done + " of " + total + " pages done", SC_PAYLOAD_TOO_LARGE);
+                    }
                     log.debug("OCR stopped by the time limit after page {} of {} for the blob: {}", done, total,
                             blob.getFilename());
                     break;
                 }
-                int last = done + size;
+                int last = Math.min(toProcess, done + chunkPages);
                 // The failure of a chunk is the failure of the OCR: no partial result
                 text.append(ocrChunk(job, done + 1, last, parts));
                 done = last;
@@ -331,30 +330,6 @@ public class TesseractOCRProvider implements OCRProvider {
                 FileUtils.deleteQuietly(workDir.toFile());
             }
         }
-    }
-
-    /**
-     * @return the number of pages of the next chunk, 0 to stop. With a time limit, the first chunk is a single page,
-     *         and the next ones hold only the pages expected to end in time, from the average time of the pages done
-     */
-    protected int nextChunkSize(int chunkPages, int left, int done, long chunksStart, long deadline) {
-        int size = Math.min(chunkPages, left);
-        if (deadline == Long.MAX_VALUE) {
-            return size;
-        }
-        if (done == 0) {
-            return 1;
-        }
-        return (int) Math.min(size, pagesInTime(done, chunksStart, deadline));
-    }
-
-    /**
-     * @return the number of pages expected to end before the deadline, from the average time of the pages done
-     */
-    protected long pagesInTime(int done, long chunksStart, long deadline) {
-        long now = System.currentTimeMillis();
-        long perPage = Math.max(1, (now - chunksStart) / done);
-        return Math.max(0, (deadline - now) / perPage);
     }
 
     /**
