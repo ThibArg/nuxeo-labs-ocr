@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1030 1131" width="1030" height="1131">
+<title>nuxeo-labs-ocr: the chunk loop of the Tesseract provider</title>
+<style>
+text{font-family:Helvetica, Arial, sans-serif;fill:#222}
+.t{font-size:13.5px;font-weight:700}
+.s{font-size:12px}
+.j{font-size:10.5px;fill:#757575;font-family:Menlo, Consolas, monospace}
+.p{font-size:11.5px;font-weight:700}
+.l{font-size:11px;font-weight:700;letter-spacing:.5px}
+.e{font-size:11px;font-style:italic;fill:#555}
+.h{font-size:15px;font-weight:700}
+</style>
+<defs><marker id="m777" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#777"/></marker><marker id="mc62828" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c62828"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<rect x="10.0" y="6.0" width="1010.0" height="1119.0" rx="10" fill="#f6eefa"/>
+<rect x="150.0" y="350.0" width="420.0" height="481.0" rx="10" fill="#e8d5f2" stroke="#6a1b9a" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="162.0" y="368.0" class="l" text-anchor="start" style="fill:#6a1b9a">ONE CHUNK</text>
+<text x="30.0" y="29.0" class="l" text-anchor="start" style="fill:#6a1b9a">CHUNK LOOP · INSIDE THE PROVIDER</text>
+<text x="30.0" y="50.0" class="h" text-anchor="start">One chunk of pages at a time</text>
+<text x="30.0" y="66.1" class="s" text-anchor="start">The work folder never holds more than one chunk of page images: the disk used is bounded.</text>
+<rect x="170.0" y="96.0" width="380.0" height="62.0" rx="6" fill="#e8d5f2" stroke="#6a1b9a" stroke-width="1.5"/>
+<text x="360.0" y="117.5" class="t" text-anchor="middle">N pages to process</text>
+<text x="360.0" y="133.1" class="s" text-anchor="middle">work folder nxocr-* created; chunks of</text>
+<text x="360.0" y="148.1" class="s" text-anchor="middle">tesseract.chunk.pages (10) pages</text>
+<rect x="170.0" y="188.0" width="380.0" height="44.0" rx="14" fill="#ffffff" stroke="#6a1b9a" stroke-width="2"/>
+<text x="360.0" y="215.6" class="t" text-anchor="middle">Pages left?</text>
+<rect x="170.0" y="262.0" width="380.0" height="62.0" rx="14" fill="#ffffff" stroke="#6a1b9a" stroke-width="2"/>
+<text x="360.0" y="283.6" class="t" text-anchor="middle">Time limit reached?</text>
+<text x="360.0" y="299.1" class="s" text-anchor="middle">checked between chunks,</text>
+<text x="360.0" y="314.1" class="s" text-anchor="middle">never before the first one</text>
+<path d="M360.0,158.0 L360.0,188.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<path d="M360.0,232.0 L360.0,262.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="620.0" y="271.0" width="170.0" height="44.0" rx="14" fill="#ffffff" stroke="#6a1b9a" stroke-width="2"/>
+<text x="705.0" y="298.6" class="t" text-anchor="middle">Searchable PDF?</text>
+<path d="M550.0,293.0 L620.0,293.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="620.0" y="352.0" width="170.0" height="40.0" rx="14" fill="#f9d3d0" stroke="#c62828" stroke-width="1.2"/>
+<text x="705.0" y="368.4" class="p" text-anchor="middle" style="fill:#c62828">413: no PDF with</text>
+<text x="705.0" y="382.4" class="p" text-anchor="middle" style="fill:#c62828">missing pages</text>
+<path d="M705.0,315.0 L705.0,352.0" fill="none" stroke="#c62828" stroke-width="1.6" marker-end="url(#mc62828)"/>
+<rect x="830.0" y="273.0" width="150.0" height="40.0" rx="14" fill="#e4e6ea" stroke="#5f6368" stroke-width="1.2"/>
+<text x="905.0" y="289.4" class="p" text-anchor="middle" style="fill:#5f6368">stop: the text is</text>
+<text x="905.0" y="303.4" class="p" text-anchor="middle" style="fill:#5f6368">flagged truncated</text>
+<path d="M790.0,293.0 L830.0,293.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="170.0" y="380.0" width="380.0" height="47.0" rx="6" fill="#ffffff" stroke="#6a1b9a" stroke-width="1.5"/>
+<text x="360.0" y="401.6" class="t" text-anchor="middle">Chunk folder chunk-N</text>
+<text x="360.0" y="417.1" class="s" text-anchor="middle">in the work folder</text>
+<rect x="170.0" y="452.0" width="380.0" height="106.0" rx="6" fill="#ffffff" stroke="#6a1b9a" stroke-width="1.5"/>
+<text x="360.0" y="473.6" class="t" text-anchor="middle">Page images of the chunk</text>
+<text x="360.0" y="489.1" class="s" text-anchor="middle">PDF: pdftoppm -f -l, at the dpi</text>
+<text x="360.0" y="504.1" class="s" text-anchor="middle">TIFF: magick, frames [a-b]</text>
+<text x="360.0" y="519.1" class="s" text-anchor="middle">PNG, JPEG, BMP: the file as is</text>
+<text x="360.0" y="534.1" class="s" text-anchor="middle">PNG for a text, JPEG for a searchable PDF</text>
+<text x="360.0" y="548.1" class="j" text-anchor="middle">ocr-pdftoppm, ocr-tiff-split</text>
+<rect x="170.0" y="582.0" width="380.0" height="47.0" rx="6" fill="#ffffff" stroke="#6a1b9a" stroke-width="1.5"/>
+<text x="360.0" y="603.5" class="t" text-anchor="middle">List file of the images</text>
+<text x="360.0" y="619.1" class="s" text-anchor="middle">Tesseract never reads the caller's file</text>
+<rect x="170.0" y="653.0" width="380.0" height="91.0" rx="6" fill="#ffffff" stroke="#6a1b9a" stroke-width="1.5"/>
+<text x="360.0" y="674.5" class="t" text-anchor="middle">One tesseract run</text>
+<text x="360.0" y="690.1" class="s" text-anchor="middle">languages, psm; output txt (+ pdf)</text>
+<text x="360.0" y="705.1" class="s" text-anchor="middle">1 thread (tesseract.threads), killed after</text>
+<text x="360.0" y="720.1" class="s" text-anchor="middle">tesseract.timeout (1800 s)</text>
+<text x="360.0" y="734.1" class="j" text-anchor="middle">ocr-tesseract</text>
+<rect x="170.0" y="768.0" width="380.0" height="47.0" rx="6" fill="#ffffff" stroke="#6a1b9a" stroke-width="1.5"/>
+<text x="360.0" y="789.5" class="t" text-anchor="middle">Text appended, chunk PDF kept aside</text>
+<text x="360.0" y="805.1" class="s" text-anchor="middle">chunk folder deleted</text>
+<path d="M360.0,324.0 L360.0,380.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<path d="M360.0,427.0 L360.0,452.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<path d="M360.0,558.0 L360.0,582.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<path d="M360.0,629.0 L360.0,653.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<path d="M360.0,744.0 L360.0,768.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="620.0" y="575.5" width="340.0" height="54.0" rx="14" fill="#f9d3d0" stroke="#c62828" stroke-width="1.2"/>
+<text x="790.0" y="592.0" class="p" text-anchor="middle" style="fill:#c62828">A command fails: the whole OCR fails,</text>
+<text x="790.0" y="606.0" class="p" text-anchor="middle" style="fill:#c62828">no partial text, no partial PDF</text>
+<text x="790.0" y="620.0" class="p" text-anchor="middle" style="fill:#c62828">(the work folder is still deleted)</text>
+<path d="M550.0,505.0 L598.0,505.0 L598.0,592.5 L620.0,592.5" fill="none" stroke="#c62828" stroke-width="1.6" marker-end="url(#mc62828)"/>
+<path d="M550.0,698.5 L598.0,698.5 L598.0,612.5 L620.0,612.5" fill="none" stroke="#c62828" stroke-width="1.6" marker-end="url(#mc62828)"/>
+<path d="M170.0,791.5 L120.0,791.5 L120.0,210.0 L170.0,210.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<text x="112.0" y="470.0" class="e" text-anchor="end">next</text>
+<text x="112.0" y="485.0" class="e" text-anchor="end">chunk</text>
+<rect x="170.0" y="859.0" width="380.0" height="76.0" rx="6" fill="#e8d5f2" stroke="#6a1b9a" stroke-width="1.5"/>
+<text x="360.0" y="880.5" class="t" text-anchor="middle">Searchable PDF: chunk PDFs merged</text>
+<text x="360.0" y="896.1" class="s" text-anchor="middle">pdfunite; a single chunk used as is;</text>
+<text x="360.0" y="911.1" class="s" text-anchor="middle">nothing to merge for a text</text>
+<text x="360.0" y="925.1" class="j" text-anchor="middle">ocr-pdfunite</text>
+<path d="M550.0,210.0 L1005.0,210.0 L1005.0,897.0 L550.0,897.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<path d="M980.0,293.0 L1005.0,293.0" fill="none" stroke="#777" stroke-width="1.6"/>
+<rect x="170.0" y="959.0" width="380.0" height="47.0" rx="6" fill="#e8d5f2" stroke="#6a1b9a" stroke-width="1.5"/>
+<text x="360.0" y="980.5" class="t" text-anchor="middle">Work folder deleted</text>
+<text x="360.0" y="996.1" class="s" text-anchor="middle">always, also when the OCR fails</text>
+<rect x="170.0" y="1030.0" width="380.0" height="77.0" rx="6" fill="#d3ecd5" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="360.0" y="1051.5" class="t" text-anchor="middle">The result</text>
+<text x="360.0" y="1067.1" class="s" text-anchor="middle">text: form feeds become line breaks</text>
+<text x="360.0" y="1082.1" class="s" text-anchor="middle">pageCount: the pages done</text>
+<text x="360.0" y="1097.1" class="s" text-anchor="middle">truncated: pages left (max.pages or time limit)</text>
+<path d="M360.0,935.0 L360.0,959.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<path d="M360.0,1006.0 L360.0,1030.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<text x="354.0" y="245.0" class="e" text-anchor="end">yes</text>
+<text x="585.0" y="288.0" class="e" text-anchor="middle">yes</text>
+<text x="699.0" y="329.0" class="e" text-anchor="end">yes</text>
+<text x="810.0" y="288.0" class="e" text-anchor="middle">no</text>
+<text x="354.0" y="337.0" class="e" text-anchor="end">no</text>
+<text x="574.0" y="205.0" class="e" text-anchor="middle">no</text>
+</svg>

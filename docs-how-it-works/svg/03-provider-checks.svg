@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 930 1041" width="930" height="1041">
+<title>nuxeo-labs-ocr: the checks of the Tesseract provider</title>
+<style>
+text{font-family:Helvetica, Arial, sans-serif;fill:#222}
+.t{font-size:13.5px;font-weight:700}
+.s{font-size:12px}
+.j{font-size:10.5px;fill:#757575;font-family:Menlo, Consolas, monospace}
+.p{font-size:11.5px;font-weight:700}
+.l{font-size:11px;font-weight:700;letter-spacing:.5px}
+.e{font-size:11px;font-style:italic;fill:#555}
+.h{font-size:15px;font-weight:700}
+</style>
+<defs><marker id="m777" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#777"/></marker><marker id="mc62828" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c62828"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<rect x="10.0" y="6.0" width="910.0" height="1029.0" rx="10" fill="#f6eefa"/>
+<text x="30.0" y="29.0" class="l" text-anchor="start" style="fill:#6a1b9a">TESSERACT PROVIDER · SHARED BY ALL THE WAYS IN</text>
+<text x="30.0" y="50.0" class="h" text-anchor="start">TesseractOCRProvider.ocr(blob, options)</text>
+<text x="30.0" y="66.1" class="s" text-anchor="start">A refusal is an exception with an HTTP status: the operations return it,</text>
+<text x="30.0" y="81.1" class="s" text-anchor="start">the automatic OCR and the fulltext extraction log a WARN and go on.</text>
+<path d="M24.0,115.0 L902.0,115.0" fill="none" stroke="#6a1b9a" stroke-width="1.6" stroke-dasharray="3 4"/>
+<rect x="30.0" y="127.0" width="470.0" height="62.0" rx="14" fill="#ffffff" stroke="#6a1b9a" stroke-width="2"/>
+<text x="265.0" y="148.6" class="t" text-anchor="middle">Supported file type?</text>
+<text x="265.0" y="164.1" class="s" text-anchor="middle">mime type, else the file extension:</text>
+<text x="265.0" y="179.1" class="s" text-anchor="middle">PDF, PNG, JPEG, TIFF, BMP</text>
+<rect x="560.0" y="145.0" width="340.0" height="26.0" rx="13.0" fill="#f9d3d0" stroke="#c62828" stroke-width="1.2"/>
+<text x="730.0" y="161.4" class="p" text-anchor="middle" style="fill:#c62828">400: type not supported</text>
+<path d="M500.0,158.0 L560.0,158.0" fill="none" stroke="#c62828" stroke-width="1.6" marker-end="url(#mc62828)"/>
+<rect x="30.0" y="207.0" width="470.0" height="76.0" rx="14" fill="#ffffff" stroke="#6a1b9a" stroke-width="2"/>
+<text x="265.0" y="228.6" class="t" text-anchor="middle">Content matches the type?</text>
+<text x="265.0" y="244.1" class="s" text-anchor="middle">first bytes of an image (a PDF is not checked):</text>
+<text x="265.0" y="259.1" class="s" text-anchor="middle">a text file named .png is refused</text>
+<text x="265.0" y="273.1" class="j" text-anchor="middle">SIGNATURES</text>
+<path d="M265.0,189.0 L265.0,207.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="560.0" y="232.0" width="340.0" height="26.0" rx="13.0" fill="#f9d3d0" stroke="#c62828" stroke-width="1.2"/>
+<text x="730.0" y="248.4" class="p" text-anchor="middle" style="fill:#c62828">400: not a valid image</text>
+<path d="M500.0,245.0 L560.0,245.0" fill="none" stroke="#c62828" stroke-width="1.6" marker-end="url(#mc62828)"/>
+<rect x="30.0" y="301.0" width="470.0" height="76.0" rx="14" fill="#ffffff" stroke="#6a1b9a" stroke-width="2"/>
+<text x="265.0" y="322.6" class="t" text-anchor="middle">Languages valid and installed?</text>
+<text x="265.0" y="338.1" class="s" text-anchor="middle">codes joined with + (letters, digits, _),</text>
+<text x="265.0" y="353.1" class="s" text-anchor="middle">then checked against tesseract --list-langs</text>
+<text x="265.0" y="367.1" class="j" text-anchor="middle">LANGUAGE_PATTERN</text>
+<path d="M265.0,283.0 L265.0,301.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="560.0" y="326.0" width="340.0" height="26.0" rx="13.0" fill="#f9d3d0" stroke="#c62828" stroke-width="1.2"/>
+<text x="730.0" y="342.4" class="p" text-anchor="middle" style="fill:#c62828">400: invalid, or not installed</text>
+<path d="M500.0,339.0 L560.0,339.0" fill="none" stroke="#c62828" stroke-width="1.6" marker-end="url(#mc62828)"/>
+<rect x="30.0" y="395.0" width="470.0" height="62.0" rx="14" fill="#ffffff" stroke="#6a1b9a" stroke-width="2"/>
+<text x="265.0" y="416.6" class="t" text-anchor="middle">dpi and psm in range?</text>
+<text x="265.0" y="432.1" class="s" text-anchor="middle">dpi 72 to 600, psm 0 to 13; a dpi passed by</text>
+<text x="265.0" y="447.1" class="s" text-anchor="middle">a caller ≤ tesseract.max.dpi (400)</text>
+<path d="M265.0,377.0 L265.0,395.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="560.0" y="413.0" width="340.0" height="26.0" rx="13.0" fill="#f9d3d0" stroke="#c62828" stroke-width="1.2"/>
+<text x="730.0" y="429.4" class="p" text-anchor="middle" style="fill:#c62828">400: invalid parameter</text>
+<path d="M500.0,426.0 L560.0,426.0" fill="none" stroke="#c62828" stroke-width="1.6" marker-end="url(#mc62828)"/>
+<path d="M24.0,481.0 L902.0,481.0" fill="none" stroke="#6a1b9a" stroke-width="1.6" stroke-dasharray="3 4"/>
+<rect x="30.0" y="511.0" width="470.0" height="76.0" rx="6" fill="#e8d5f2" stroke="#6a1b9a" stroke-width="1.5"/>
+<text x="265.0" y="532.5" class="t" text-anchor="middle">Count the pages</text>
+<text x="265.0" y="548.1" class="s" text-anchor="middle">PDF: pdfinfo · TIFF: magick identify</text>
+<text x="265.0" y="563.1" class="s" text-anchor="middle">PNG, JPEG, BMP: 1 page</text>
+<text x="265.0" y="577.1" class="j" text-anchor="middle">ocr-pdfinfo, ocr-tiff-pages</text>
+<path d="M265.0,457.0 L265.0,511.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="560.0" y="529.0" width="340.0" height="40.0" rx="14" fill="#f9d3d0" stroke="#c62828" stroke-width="1.2"/>
+<text x="730.0" y="545.5" class="p" text-anchor="middle" style="fill:#c62828">500: cannot read</text>
+<text x="730.0" y="559.5" class="p" text-anchor="middle" style="fill:#c62828">the page count</text>
+<path d="M500.0,549.0 L560.0,549.0" fill="none" stroke="#c62828" stroke-width="1.6" marker-end="url(#mc62828)"/>
+<rect x="30.0" y="605.0" width="470.0" height="77.0" rx="6" fill="#e8d5f2" stroke="#6a1b9a" stroke-width="1.5"/>
+<text x="265.0" y="626.5" class="t" text-anchor="middle">Pages to process</text>
+<text x="265.0" y="642.1" class="s" text-anchor="middle">lowest of the page count, tesseract.max.pages</text>
+<text x="265.0" y="657.1" class="s" text-anchor="middle">(200, 0 = all) and the caller's maxPages</text>
+<text x="265.0" y="672.1" class="s" text-anchor="middle">(fulltext: 30)</text>
+<path d="M265.0,587.0 L265.0,605.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="30.0" y="700.0" width="470.0" height="47.0" rx="14" fill="#ffffff" stroke="#6a1b9a" stroke-width="2"/>
+<text x="265.0" y="721.5" class="t" text-anchor="middle">Searchable PDF, and pages left out?</text>
+<text x="265.0" y="737.1" class="s" text-anchor="middle">more pages than the pages to process</text>
+<path d="M265.0,682.0 L265.0,700.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="560.0" y="703.5" width="340.0" height="40.0" rx="14" fill="#f9d3d0" stroke="#c62828" stroke-width="1.2"/>
+<text x="730.0" y="720.0" class="p" text-anchor="middle" style="fill:#c62828">413: no PDF with missing</text>
+<text x="730.0" y="734.0" class="p" text-anchor="middle" style="fill:#c62828">pages; no page OCRed</text>
+<path d="M500.0,723.5 L560.0,723.5" fill="none" stroke="#c62828" stroke-width="1.6" marker-end="url(#mc62828)"/>
+<rect x="30.0" y="765.0" width="470.0" height="91.0" rx="14" fill="#ffffff" stroke="#6a1b9a" stroke-width="2"/>
+<text x="265.0" y="786.5" class="t" text-anchor="middle">A page over max.pixels?</text>
+<text x="265.0" y="802.1" class="s" text-anchor="middle">tesseract.max.pixels: 50,000,000 (0 = no limit)</text>
+<text x="265.0" y="817.1" class="s" text-anchor="middle">PDF: MediaBox at the dpi (pdfinfo -box)</text>
+<text x="265.0" y="832.1" class="s" text-anchor="middle">images, TIFF pages: magick identify -ping</text>
+<text x="265.0" y="846.1" class="j" text-anchor="middle">checkPageSizes</text>
+<path d="M265.0,747.0 L265.0,765.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="560.0" y="790.5" width="340.0" height="40.0" rx="14" fill="#f9d3d0" stroke="#c62828" stroke-width="1.2"/>
+<text x="730.0" y="807.0" class="p" text-anchor="middle" style="fill:#c62828">413: page too large;</text>
+<text x="730.0" y="821.0" class="p" text-anchor="middle" style="fill:#c62828">nothing converted</text>
+<path d="M500.0,810.5 L560.0,810.5" fill="none" stroke="#c62828" stroke-width="1.6" marker-end="url(#mc62828)"/>
+<path d="M24.0,880.0 L902.0,880.0" fill="none" stroke="#6a1b9a" stroke-width="1.6" stroke-dasharray="3 4"/>
+<rect x="30.0" y="910.0" width="470.0" height="61.0" rx="6" fill="#e8d5f2" stroke="#6a1b9a" stroke-width="1.5"/>
+<text x="265.0" y="931.5" class="t" text-anchor="middle">Chunk loop</text>
+<text x="265.0" y="947.1" class="s" text-anchor="middle">see diagram 4</text>
+<text x="265.0" y="961.1" class="j" text-anchor="middle">ocrChunk</text>
+<path d="M265.0,856.0 L265.0,910.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<text x="30.0" y="999.0" class="e" text-anchor="start">Properties without their nuxeo.labs.ocr. prefix, read from nuxeo.conf at each call.</text>
+<text x="30.0" y="1015.0" class="e" text-anchor="start">No page image is ever created or sent to Tesseract before all these checks pass.</text>
+<rect x="272.0" y="107.0" width="251.3" height="16.0" rx="3" fill="#f6eefa"/>
+<text x="275.0" y="119.0" class="l" text-anchor="start" style="fill:#6a1b9a">NO COMMAND RUNS ON THE FILE YET</text>
+<text x="530.0" y="153.0" class="e" text-anchor="middle">no</text>
+<text x="259.0" y="202.0" class="e" text-anchor="end">yes</text>
+<text x="530.0" y="240.0" class="e" text-anchor="middle">no</text>
+<text x="259.0" y="296.0" class="e" text-anchor="end">yes</text>
+<text x="530.0" y="334.0" class="e" text-anchor="middle">no</text>
+<text x="259.0" y="390.0" class="e" text-anchor="end">yes</text>
+<text x="530.0" y="421.0" class="e" text-anchor="middle">no</text>
+<rect x="272.0" y="473.0" width="250.9" height="16.0" rx="3" fill="#f6eefa"/>
+<text x="275.0" y="485.0" class="l" text-anchor="start" style="fill:#6a1b9a">READS THE FILE, DECODES NO PIXEL</text>
+<text x="259.0" y="470.0" class="e" text-anchor="end">yes</text>
+<text x="530.0" y="544.0" class="e" text-anchor="middle">fails</text>
+<text x="530.0" y="718.5" class="e" text-anchor="middle">yes</text>
+<text x="259.0" y="760.0" class="e" text-anchor="end">no</text>
+<text x="530.0" y="805.5" class="e" text-anchor="middle">yes</text>
+<rect x="272.0" y="872.0" width="268.4" height="16.0" rx="3" fill="#f6eefa"/>
+<text x="275.0" y="884.0" class="l" text-anchor="start" style="fill:#6a1b9a">CONVERTS AND OCRS, CHUNK BY CHUNK</text>
+<text x="259.0" y="869.0" class="e" text-anchor="end">no</text>
+</svg>

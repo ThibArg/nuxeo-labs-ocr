@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nuxeo-labs-ocr — How a file gets OCRed</title>
+<style>
+  :root{--req:#1565c0;--bg:#e65100;--ft:#00838f;--prov:#6a1b9a;--err:#c62828;--skip:#5f6368;--ok:#2e7d32;
+        --muted:#666;--border:#d9dde3}
+  *{box-sizing:border-box}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#222;
+       background:#fafbfc;margin:0;line-height:1.55}
+  main{max-width:1180px;margin:0 auto;padding:36px 24px 56px}
+  h1{font-size:1.9em;margin:0 0 4px}
+  h2{font-size:1.2em;margin:40px 0 10px;padding-bottom:6px;border-bottom:2px solid var(--border)}
+  h3{font-size:1em;margin:22px 0 6px}
+  .subtitle{color:var(--muted);margin:0 0 22px}
+  .tldr{background:#fff;border-left:5px solid var(--prov);border-radius:6px;padding:16px 22px;font-size:1.02em}
+  .figure{background:#fff;border:1px solid var(--border);border-radius:8px;padding:12px;margin:12px 0}
+  .figure img{width:100%;height:auto;display:block;margin:0 auto}
+  .caption{color:#444;font-size:.93em;margin:4px 2px 0}
+  .legend span{display:inline-block;margin:0 16px 4px 0;font-size:.88em}
+  .dot{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  .shape{display:inline-block;width:22px;height:12px;margin-right:5px;vertical-align:-1px;border:2px solid #555}
+  .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  @media (max-width:900px){.cards{grid-template-columns:1fr 1fr}}
+  .c{background:#fff;border:1px solid var(--border);border-top:4px solid var(--c);border-radius:8px;padding:12px 14px;
+     font-size:.92em}
+  .c b{display:block;color:var(--c);margin-bottom:4px}
+  code{font-family:Menlo,Consolas,monospace;font-size:.88em;background:#eef0f3;padding:1px 5px;border-radius:4px}
+  footer{margin-top:40px;color:var(--muted);font-size:.85em}
+</style>
+</head>
+<body>
+<main>
+
+<h1>nuxeo-labs-ocr</h1>
+<p class="subtitle">How a file gets OCRed: the ways in, the checks, the chunks and the limits. Drawn from the code of
+<code>master</code>, December 2026.</p>
+
+<div class="tldr">
+  Four ways bring a file to the OCR: the <strong>operations</strong> (in the request), the <strong>automatic
+  OCR</strong> and <code>OCR.ProcessDocuments</code> (in the background), and the <strong>fulltext
+  extraction</strong>. Each one has its own checks and its own concurrency limit. All of them end in the same
+  <strong>provider</strong>, which checks the file again (type, content, languages, pages, pixels) before it converts a
+  single page, then OCRs it <strong>chunk by chunk</strong>.
+</div>
+
+<h2>How to read the diagrams</h2>
+<div class="legend">
+  <span><i class="dot" style="background:var(--req)"></i>in the request, or the caller's transaction</span>
+  <span><i class="dot" style="background:var(--bg)"></i>in the background, <code>ocr</code> queue</span>
+  <span><i class="dot" style="background:var(--ft)"></i>fulltext extraction, <code>common</code> queue</span>
+  <span><i class="dot" style="background:var(--prov)"></i>the provider, shared by all</span>
+  <br>
+  <span><i class="dot" style="background:var(--err)"></i>refused or failed (HTTP status)</span>
+  <span><i class="dot" style="background:var(--skip)"></i>skipped, nothing happens</span>
+  <span><i class="dot" style="background:var(--ok)"></i>returned or stored</span>
+  <span><i class="shape" style="border-radius:7px;background:#fff"></i>a check (white)</span>
+  <span><i class="shape" style="border-radius:2px;background:#e4e6ea"></i>a step (filled)</span>
+</div>
+<p class="caption">Property names are written without their <code>nuxeo.labs.ocr.</code> prefix, default values in
+parentheses. Java class and method names are in grey, to find the code.</p>
+
+<h2>1. The ways in</h2>
+<div class="figure"><img src="svg/01-ways-in.svg" alt="Four ways in (operations, file created or replaced, Picture views
+computed, OCR.ProcessDocuments, fulltext extraction), where each one runs, the shared provider, and where the text
+goes: the response, ocr:results on the document, or the search index only."></div>
+<p class="caption">Whatever the way in, the OCR is done by one provider instance. Only the automatic OCR stores the
+text on the document; the operations return it, the fulltext option gives it to the search only.</p>
+
+<h2>2. Before the provider: the checks of each way in</h2>
+<h3>2a. The operations and the fulltext extraction</h3>
+<div class="figure"><img src="svg/02a-checks-operations-and-fulltext.svg" alt="Checks of OCR.ExtractText and
+OCR.ToSearchablePDF (file at the xpath, free place or 503, time limit, provider known, all pages done for a searchable
+PDF) and of the fulltext converter (option on, text layer, 10 s left, limits, provider)."></div>
+<p class="caption">An operation refuses with an HTTP status. The fulltext extraction never fails the indexing: it
+falls back to the text the platform would index, with a WARN.</p>
+
+<h3>2b. The automatic OCR</h3>
+<div class="figure"><img src="svg/02b-checks-automatic-ocr.svg" alt="Checks of the synchronous listener during the
+save, the other ways that schedule an OCRWork, then the three steps of the work: find the candidates in a transaction,
+OCR outside any transaction, store in a new transaction."></div>
+<p class="caption">The listener only decides and schedules: no OCR, no conversion during the save. The work OCRs
+outside any transaction, then checks again that the file did not change and that no other OCR stored it meanwhile.
+A failure is logged and skips the file: the document is left as it is.</p>
+
+<h2>3. Inside the provider: the checks</h2>
+<div class="figure"><img src="svg/03-provider-checks.svg" style="max-width:930px" alt="Checks of the Tesseract
+provider in their order: file type, content, languages, dpi and psm, page count, pages to process, searchable PDF with
+pages left out, pages over max.pixels, then the chunk loop."></div>
+<p class="caption">The cheap checks come first. The page count and the page sizes are read without decoding a pixel:
+a file that would need too much memory, disk or time is refused before anything is converted.</p>
+
+<h2>4. Inside the provider: the chunk loop</h2>
+<div class="figure"><img src="svg/04-chunk-loop.svg" style="max-width:1030px" alt="The chunk loop: pages left, time
+limit checked between chunks, then for each chunk the page images, a list file, one tesseract run, the text appended.
+A failed command fails the whole OCR. At the end the chunk PDFs are merged and the work folder deleted."></div>
+<p class="caption">A limit (pages or time) gives a text flagged <code>truncated</code>; an error gives no result at
+all. A searchable PDF is never returned with missing pages: it fails with a 413 instead.</p>
+
+<h2>5. Concurrency and limits</h2>
+<div class="figure"><img src="svg/05-concurrency-and-limits.svg" alt="Table of the concurrency and limits per way
+in, then the limits shared by all: one provider instance, one thread per Tesseract process, a time limit per command,
+disk, memory, stored text, and the worst case per node."></div>
+
+<h2>Four things to remember</h2>
+<div class="cards">
+  <div class="c" style="--c:var(--prov)"><b>Checked before converted</b>Type, content, languages, page count and page
+    sizes are checked before a single page image is created.</div>
+  <div class="c" style="--c:var(--err)"><b>All or nothing on error</b>A failed chunk fails the whole OCR. Only a limit
+    gives a partial text, flagged <code>truncated</code>.</div>
+  <div class="c" style="--c:var(--req)"><b>Three ways to limit</b>503 for the operations, the <code>ocr</code> queue
+    for the automatic OCR, nothing of its own for the fulltext.</div>
+  <div class="c" style="--c:var(--bg)"><b>No long transaction</b>The automatic OCR runs outside any transaction; the
+    others stop starting pages 60 s before theirs times out.</div>
+</div>
+
+<footer>The diagrams are generated by <code>src/build.py</code> (Python 3, <code>rsvg-convert</code> for the PNG
+files): change a diagram in <code>src/</code>, then run <code>python3 docs-how-it-works/src/build.py</code> from the
+root of the repository.</footer>
+
+</main>
+</body>
+</html>

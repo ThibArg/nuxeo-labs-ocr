@@ -39,6 +39,10 @@ OCR is exposed as a **service with pluggable providers**. The plugin ships one p
 
 ## How it Works
 
+The whole flow, with its checks, chunks and limits, is drawn in [docs-how-it-works](docs-how-it-works/README.md). The big picture:
+
+![The ways a file reaches the OCR: the operations (in the request), a file created or replaced, Picture views computed and OCR.ProcessDocuments (in the background, ocr queue), and the fulltext extraction (common queue). All of them go through the same provider; the text goes to the response, to ocr:results on the document, or to the search index only.](docs-how-it-works/png/01-ways-in.png)
+
 **With the Tesseract (default) provider**, and depending on the [configuration](#configuration-1) (which document type(s), which field(s)):
 
 - An **image** (PNG, JPEG, BMP) is sent to the `tesseract` command line.

@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 738" width="1100" height="738">
+<title>nuxeo-labs-ocr: checks of the operations and of the fulltext extraction</title>
+<style>
+text{font-family:Helvetica, Arial, sans-serif;fill:#222}
+.t{font-size:13.5px;font-weight:700}
+.s{font-size:12px}
+.j{font-size:10.5px;fill:#757575;font-family:Menlo, Consolas, monospace}
+.p{font-size:11.5px;font-weight:700}
+.l{font-size:11px;font-weight:700;letter-spacing:.5px}
+.e{font-size:11px;font-style:italic;fill:#555}
+.h{font-size:15px;font-weight:700}
+</style>
+<defs><marker id="m2e7d32" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e7d32"/></marker><marker id="m5f6368" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5f6368"/></marker><marker id="m777" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#777"/></marker><marker id="mc62828" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c62828"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<rect x="14.0" y="4.0" width="528.0" height="730.0" rx="10" fill="#eef4fb"/>
+<rect x="558.0" y="4.0" width="528.0" height="730.0" rx="10" fill="#e9f6f7"/>
+<text x="28.0" y="27.0" class="l" text-anchor="start" style="fill:#1565c0">OPERATIONS · IN THE REQUEST</text>
+<text x="28.0" y="48.0" class="h" text-anchor="start">OCR.ExtractText, OCR.ToSearchablePDF</text>
+<text x="28.0" y="64.1" class="s" text-anchor="start">In the request thread and its transaction</text>
+<text x="28.0" y="78.2" class="j" text-anchor="start">OCRExtractTextOp, OCRToSearchablePdfOp, OCROperationHelper</text>
+<rect x="28.0" y="96.0" width="300.0" height="79.0" rx="14" fill="#ffffff" stroke="#1565c0" stroke-width="2"/>
+<text x="178.0" y="117.5" class="t" text-anchor="middle">Input is a document:</text>
+<text x="178.0" y="134.6" class="t" text-anchor="middle">a file at the xpath?</text>
+<text x="178.0" y="150.1" class="s" text-anchor="middle">xpath: file:content by default</text>
+<text x="178.0" y="165.1" class="s" text-anchor="middle">a blob input skips this check</text>
+<rect x="378.0" y="122.5" width="150.0" height="26.0" rx="13.0" fill="#f9d3d0" stroke="#c62828" stroke-width="1.2"/>
+<text x="453.0" y="138.9" class="p" text-anchor="middle" style="fill:#c62828">400 Bad Request</text>
+<path d="M328.0,135.5 L378.0,135.5" fill="none" stroke="#c62828" stroke-width="1.6" marker-end="url(#mc62828)"/>
+<rect x="28.0" y="193.0" width="300.0" height="62.0" rx="14" fill="#ffffff" stroke="#1565c0" stroke-width="2"/>
+<text x="178.0" y="214.6" class="t" text-anchor="middle">A free place on this node?</text>
+<text x="178.0" y="230.1" class="s" text-anchor="middle">nuxeo.labs.ocr.sync.max.concurrent</text>
+<text x="178.0" y="245.1" class="s" text-anchor="middle">2 by default, 0 = no limit</text>
+<path d="M178.0,175.0 L178.0,193.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="378.0" y="204.0" width="150.0" height="40.0" rx="14" fill="#f9d3d0" stroke="#c62828" stroke-width="1.2"/>
+<text x="453.0" y="220.4" class="p" text-anchor="middle" style="fill:#c62828">503, at once,</text>
+<text x="453.0" y="234.4" class="p" text-anchor="middle" style="fill:#c62828">no wait</text>
+<path d="M328.0,224.0 L378.0,224.0" fill="none" stroke="#c62828" stroke-width="1.6" marker-end="url(#mc62828)"/>
+<rect x="28.0" y="273.0" width="300.0" height="76.0" rx="6" fill="#d7e7f8" stroke="#1565c0" stroke-width="1.5"/>
+<text x="178.0" y="294.6" class="t" text-anchor="middle">Time limit set</text>
+<text x="178.0" y="310.1" class="s" text-anchor="middle">time left in the transaction − 60 s</text>
+<text x="178.0" y="325.1" class="s" text-anchor="middle">(or the caller's limit, if lower)</text>
+<text x="178.0" y="339.1" class="j" text-anchor="middle">OCRTimeLimits</text>
+<path d="M178.0,255.0 L178.0,273.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="28.0" y="367.0" width="300.0" height="62.0" rx="14" fill="#ffffff" stroke="#1565c0" stroke-width="2"/>
+<text x="178.0" y="388.6" class="t" text-anchor="middle">Provider known?</text>
+<text x="178.0" y="404.1" class="s" text-anchor="middle">provider parameter, else</text>
+<text x="178.0" y="419.1" class="s" text-anchor="middle">nuxeo.labs.ocr.default.provider</text>
+<path d="M178.0,349.0 L178.0,367.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="378.0" y="385.0" width="150.0" height="26.0" rx="13.0" fill="#f9d3d0" stroke="#c62828" stroke-width="1.2"/>
+<text x="453.0" y="401.4" class="p" text-anchor="middle" style="fill:#c62828">400 Bad Request</text>
+<path d="M328.0,398.0 L378.0,398.0" fill="none" stroke="#c62828" stroke-width="1.6" marker-end="url(#mc62828)"/>
+<rect x="28.0" y="447.0" width="300.0" height="61.0" rx="6" fill="#e8d5f2" stroke="#6a1b9a" stroke-width="1.5"/>
+<text x="178.0" y="468.6" class="t" text-anchor="middle">Provider: checks and OCR</text>
+<text x="178.0" y="484.1" class="s" text-anchor="middle">see diagrams 3 and 4</text>
+<text x="178.0" y="498.1" class="j" text-anchor="middle">OCRService.ocr</text>
+<path d="M178.0,429.0 L178.0,447.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="378.0" y="457.5" width="150.0" height="40.0" rx="14" fill="#f9d3d0" stroke="#c62828" stroke-width="1.2"/>
+<text x="453.0" y="473.9" class="p" text-anchor="middle" style="fill:#c62828">400 or 413: refused</text>
+<text x="453.0" y="487.9" class="p" text-anchor="middle" style="fill:#c62828">500: OCR failed</text>
+<path d="M328.0,477.5 L378.0,477.5" fill="none" stroke="#c62828" stroke-width="1.6" marker-end="url(#mc62828)"/>
+<rect x="28.0" y="526.0" width="300.0" height="64.0" rx="14" fill="#ffffff" stroke="#1565c0" stroke-width="2"/>
+<text x="178.0" y="547.5" class="t" text-anchor="middle">ToSearchablePDF:</text>
+<text x="178.0" y="564.5" class="t" text-anchor="middle">all the pages done?</text>
+<text x="178.0" y="580.1" class="s" text-anchor="middle">the result is not truncated</text>
+<path d="M178.0,508.0 L178.0,526.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="378.0" y="538.0" width="150.0" height="40.0" rx="14" fill="#f9d3d0" stroke="#c62828" stroke-width="1.2"/>
+<text x="453.0" y="554.5" class="p" text-anchor="middle" style="fill:#c62828">413: no PDF with</text>
+<text x="453.0" y="568.5" class="p" text-anchor="middle" style="fill:#c62828">missing pages</text>
+<path d="M328.0,558.0 L378.0,558.0" fill="none" stroke="#c62828" stroke-width="1.6" marker-end="url(#mc62828)"/>
+<rect x="28.0" y="608.0" width="300.0" height="77.0" rx="6" fill="#d3ecd5" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="178.0" y="629.5" class="t" text-anchor="middle">The response</text>
+<text x="178.0" y="645.1" class="s" text-anchor="middle">ExtractText: JSON or text, flagged</text>
+<text x="178.0" y="660.1" class="s" text-anchor="middle">truncated when pages were left out</text>
+<text x="178.0" y="675.1" class="s" text-anchor="middle">ToSearchablePDF: the searchable PDF</text>
+<path d="M178.0,590.0 L178.0,608.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<text x="28.0" y="707.0" class="e" text-anchor="start">The place on the node is released in all cases, also on an error.</text>
+<text x="572.0" y="27.0" class="l" text-anchor="start" style="fill:#00838f">FULLTEXT EXTRACTION · COMMON QUEUE</text>
+<text x="572.0" y="48.0" class="h" text-anchor="start">any2text → the ocrFulltext converter</text>
+<text x="572.0" y="64.1" class="s" text-anchor="start">In FulltextExtractorWork, inside its transaction</text>
+<text x="572.0" y="78.2" class="j" text-anchor="start">OCRFulltextConverter</text>
+<rect x="572.0" y="96.0" width="300.0" height="47.0" rx="14" fill="#ffffff" stroke="#00838f" stroke-width="2"/>
+<text x="722.0" y="117.5" class="t" text-anchor="middle">Fulltext option on?</text>
+<text x="722.0" y="133.1" class="s" text-anchor="middle">nuxeo.labs.ocr.fulltext.enabled</text>
+<rect x="922.0" y="92.5" width="150.0" height="54.0" rx="14" fill="#e4e6ea" stroke="#5f6368" stroke-width="1.2"/>
+<text x="997.0" y="109.0" class="p" text-anchor="middle" style="fill:#5f6368">as the platform:</text>
+<text x="997.0" y="123.0" class="p" text-anchor="middle" style="fill:#5f6368">pdf2text text,</text>
+<text x="997.0" y="136.9" class="p" text-anchor="middle" style="fill:#5f6368">nothing for an image</text>
+<path d="M872.0,119.5 L922.0,119.5" fill="none" stroke="#5f6368" stroke-width="1.6" marker-end="url(#m5f6368)"/>
+<rect x="572.0" y="164.5" width="300.0" height="62.0" rx="14" fill="#ffffff" stroke="#00838f" stroke-width="2"/>
+<text x="722.0" y="186.1" class="t" text-anchor="middle">A PDF with a text layer?</text>
+<text x="722.0" y="201.6" class="s" text-anchor="middle">pdf2text gives ≥ pdf.min.chars (50)</text>
+<text x="722.0" y="216.6" class="s" text-anchor="middle">(an image never has one)</text>
+<path d="M722.0,143.0 L722.0,164.5" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="922.0" y="175.5" width="150.0" height="40.0" rx="14" fill="#d3ecd5" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="997.0" y="191.9" class="p" text-anchor="middle" style="fill:#2e7d32">its pdf2text text</text>
+<text x="997.0" y="205.9" class="p" text-anchor="middle" style="fill:#2e7d32">is indexed, no OCR</text>
+<path d="M872.0,195.5 L922.0,195.5" fill="none" stroke="#2e7d32" stroke-width="1.6" marker-end="url(#m2e7d32)"/>
+<rect x="572.0" y="244.5" width="300.0" height="47.0" rx="14" fill="#ffffff" stroke="#00838f" stroke-width="2"/>
+<text x="722.0" y="266.1" class="t" text-anchor="middle">≥ 10 s left in the transaction?</text>
+<text x="722.0" y="281.6" class="s" text-anchor="middle">after the 60 s margin</text>
+<path d="M722.0,226.5 L722.0,244.5" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="922.0" y="248.0" width="150.0" height="40.0" rx="14" fill="#e4e6ea" stroke="#5f6368" stroke-width="1.2"/>
+<text x="997.0" y="264.4" class="p" text-anchor="middle" style="fill:#5f6368">WARN, indexed</text>
+<text x="997.0" y="278.4" class="p" text-anchor="middle" style="fill:#5f6368">without OCR</text>
+<path d="M872.0,268.0 L922.0,268.0" fill="none" stroke="#5f6368" stroke-width="1.6" marker-end="url(#m5f6368)"/>
+<rect x="572.0" y="309.5" width="300.0" height="77.0" rx="6" fill="#c9eaed" stroke="#00838f" stroke-width="1.5"/>
+<text x="722.0" y="331.1" class="t" text-anchor="middle">Limits set</text>
+<text x="722.0" y="346.6" class="s" text-anchor="middle">pages: fulltext.max.pages (30)</text>
+<text x="722.0" y="361.6" class="s" text-anchor="middle">time: lowest of fulltext.max.duration</text>
+<text x="722.0" y="376.6" class="s" text-anchor="middle">(120 s) and transaction left − 60 s</text>
+<path d="M722.0,291.5 L722.0,309.5" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="572.0" y="404.5" width="300.0" height="61.0" rx="6" fill="#e8d5f2" stroke="#6a1b9a" stroke-width="1.5"/>
+<text x="722.0" y="426.1" class="t" text-anchor="middle">Provider: checks and OCR</text>
+<text x="722.0" y="441.6" class="s" text-anchor="middle">see diagrams 3 and 4</text>
+<text x="722.0" y="455.6" class="j" text-anchor="middle">OCRService.ocr</text>
+<path d="M722.0,386.5 L722.0,404.5" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="922.0" y="415.0" width="150.0" height="40.0" rx="14" fill="#e4e6ea" stroke="#5f6368" stroke-width="1.2"/>
+<text x="997.0" y="431.4" class="p" text-anchor="middle" style="fill:#5f6368">WARN, indexed</text>
+<text x="997.0" y="445.4" class="p" text-anchor="middle" style="fill:#5f6368">without OCR</text>
+<path d="M872.0,435.0 L922.0,435.0" fill="none" stroke="#5f6368" stroke-width="1.6" marker-end="url(#m5f6368)"/>
+<rect x="572.0" y="483.5" width="300.0" height="77.0" rx="6" fill="#d3ecd5" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="722.0" y="505.1" class="t" text-anchor="middle">Text indexed</text>
+<text x="722.0" y="520.6" class="s" text-anchor="middle">ecm:binarytext, the pages done only</text>
+<text x="722.0" y="535.6" class="s" text-anchor="middle">not retried; the conversion cache</text>
+<text x="722.0" y="550.6" class="s" text-anchor="middle">keeps it by file digest</text>
+<path d="M722.0,465.5 L722.0,483.5" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<text x="572.0" y="582.5" class="e" text-anchor="start">Node stopping (interruption): rethrown, no empty text indexed.</text>
+<text x="572.0" y="597.5" class="e" text-anchor="start">PDF, PNG, JPEG, TIFF and BMP only: the other types never reach it.</text>
+<text x="353.0" y="130.5" class="e" text-anchor="middle">no</text>
+<text x="172.0" y="188.0" class="e" text-anchor="end">yes</text>
+<text x="353.0" y="219.0" class="e" text-anchor="middle">no</text>
+<text x="172.0" y="268.0" class="e" text-anchor="end">yes</text>
+<text x="353.0" y="393.0" class="e" text-anchor="middle">no</text>
+<text x="172.0" y="442.0" class="e" text-anchor="end">yes</text>
+<text x="353.0" y="472.5" class="e" text-anchor="middle">error</text>
+<text x="353.0" y="553.0" class="e" text-anchor="middle">no</text>
+<text x="172.0" y="603.0" class="e" text-anchor="end">yes</text>
+<text x="897.0" y="114.5" class="e" text-anchor="middle">no</text>
+<text x="716.0" y="156.0" class="e" text-anchor="end">yes</text>
+<text x="897.0" y="190.5" class="e" text-anchor="middle">yes</text>
+<text x="716.0" y="239.5" class="e" text-anchor="end">no</text>
+<text x="897.0" y="263.0" class="e" text-anchor="middle">no</text>
+<text x="716.0" y="304.5" class="e" text-anchor="end">yes</text>
+<text x="897.0" y="430.0" class="e" text-anchor="middle">fails</text>
+</svg>

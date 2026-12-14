@@ -1,0 +1,75 @@
+# nuxeo-labs-ocr: How a File Gets OCRed
+
+The ways in, the checks, the chunks and the limits, in diagrams. Drawn from the code of `master`, December 2026.
+
+Four ways bring a file to the OCR: the **operations** (in the request), the **automatic OCR** and `OCR.ProcessDocuments` (in the background), and the **fulltext extraction**. Each one has its own checks and its own concurrency limit. All of them end in the same **provider**, which checks the file again (type, content, languages, pages, pixels) before it converts a single page, then OCRs it **chunk by chunk**.
+
+For the usage (operations, properties, configuration), see the [main README](../README.md). The same page, with the SVG diagrams, is in [nuxeo-labs-ocr-how-it-works.html](nuxeo-labs-ocr-how-it-works.html) (open it locally: GitHub shows the HTML source).
+
+## How to Read the Diagrams
+
+- The color of a box tells where it runs, or what the outcome is:
+  - **blue**: in the request, or the caller's transaction
+  - **orange**: in the background, `ocr` work queue
+  - **teal**: fulltext extraction, `common` work queue
+  - **purple**: the provider, shared by all the ways in
+  - **red**: refused or failed (HTTP status)
+  - **grey**: skipped, nothing happens
+  - **green**: returned or stored
+- A white box is a check, a filled box is a step.
+- Property names are written without their `nuxeo.labs.ocr.` prefix, default values in parentheses. Java class and method names are in grey, to find the code.
+
+## 1. The Ways In
+
+![Four ways in (operations, file created or replaced, Picture views computed, OCR.ProcessDocuments, fulltext extraction), where each one runs, the shared provider, and where the text goes: the response, ocr:results on the document, or the search index only.](png/01-ways-in.png)
+
+Whatever the way in, the OCR is done by one provider instance. Only the automatic OCR stores the text on the document; the operations return it, the fulltext option gives it to the search only.
+
+## 2. Before the Provider: the Checks of Each Way In
+
+### 2a. The Operations and the Fulltext Extraction
+
+![Checks of OCR.ExtractText and OCR.ToSearchablePDF (file at the xpath, free place or 503, time limit, provider known, all pages done for a searchable PDF) and of the fulltext converter (option on, text layer, 10 s left, limits, provider).](png/02a-checks-operations-and-fulltext.png)
+
+An operation refuses with an HTTP status. The fulltext extraction never fails the indexing: it falls back to the text the platform would index, with a WARN.
+
+### 2b. The Automatic OCR
+
+![Checks of the synchronous listener during the save, the other ways that schedule an OCRWork, then the three steps of the work: find the candidates in a transaction, OCR outside any transaction, store in a new transaction.](png/02b-checks-automatic-ocr.png)
+
+The listener only decides and schedules: no OCR, no conversion during the save. The work OCRs outside any transaction, then checks again that the file did not change and that no other OCR stored it meanwhile. A failure is logged and skips the file: the document is left as it is.
+
+## 3. Inside the Provider: the Checks
+
+![Checks of the Tesseract provider in their order: file type, content, languages, dpi and psm, page count, pages to process, searchable PDF with pages left out, pages over max.pixels, then the chunk loop.](png/03-provider-checks.png)
+
+The cheap checks come first. The page count and the page sizes are read without decoding a pixel: a file that would need too much memory, disk or time is refused before anything is converted.
+
+## 4. Inside the Provider: the Chunk Loop
+
+![The chunk loop: pages left, time limit checked between chunks, then for each chunk the page images, a list file, one tesseract run, the text appended. A failed command fails the whole OCR. At the end the chunk PDFs are merged and the work folder deleted.](png/04-chunk-loop.png)
+
+A limit (pages or time) gives a text flagged `truncated`; an error gives no result at all. A searchable PDF is never returned with missing pages: it fails with a 413 instead.
+
+## 5. Concurrency and Limits
+
+![Table of the concurrency and limits per way in, then the limits shared by all: one provider instance, one thread per Tesseract process, a time limit per command, disk, memory, stored text, and the worst case per node.](png/05-concurrency-and-limits.png)
+
+## Four Things to Remember
+
+- **Checked before converted.** Type, content, languages, page count and page sizes are checked before a single page image is created.
+- **All or nothing on error.** A failed chunk fails the whole OCR. Only a limit gives a partial text, flagged `truncated`.
+- **Three ways to limit.** 503 for the operations, the `ocr` queue for the automatic OCR, nothing of its own for the fulltext.
+- **No long transaction.** The automatic OCR runs outside any transaction; the others stop starting pages 60 s before theirs times out.
+
+## Rebuild the Diagrams
+
+The diagrams are generated by Python 3 from `src/`: one file per diagram (`d1_ways_in.py` to `d5_limits.py`), plus shared helpers (`common.py`, `chain.py`). It needs `rsvg-convert` (librsvg, `brew install librsvg` on macOS) for the PNG files.
+
+```bash
+# From the root of the repository: all the diagrams, or only some of them (d3, d4, ...)
+python3 docs-how-it-works/src/build.py
+python3 docs-how-it-works/src/build.py d3
+```
+
+A text too wide for its box is reported as a `WARN` line. Update the diagrams when a way in, a check, a limit, an HTTP status or a default value changes.

@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 664" width="1100" height="664">
+<title>nuxeo-labs-ocr: concurrency and limits</title>
+<style>
+text{font-family:Helvetica, Arial, sans-serif;fill:#222}
+.t{font-size:13.5px;font-weight:700}
+.s{font-size:12px}
+.j{font-size:10.5px;fill:#757575;font-family:Menlo, Consolas, monospace}
+.p{font-size:11.5px;font-weight:700}
+.l{font-size:11px;font-weight:700;letter-spacing:.5px}
+.e{font-size:11px;font-style:italic;fill:#555}
+.h{font-size:15px;font-weight:700}
+</style>
+<defs></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="15.0" y="24.0" class="l" text-anchor="start" style="fill:#555">CONCURRENCY AND LIMITS · PER WAY IN</text>
+<text x="27.0" y="54.3" class="l" text-anchor="start" style="fill:#888">WAY IN</text>
+<text x="197.0" y="54.3" class="l" text-anchor="start" style="fill:#888">RUNS IN</text>
+<text x="397.0" y="54.3" class="l" text-anchor="start" style="fill:#888">AT THE SAME TIME,</text>
+<text x="397.0" y="68.3" class="l" text-anchor="start" style="fill:#888">PER NODE</text>
+<text x="572.0" y="54.3" class="l" text-anchor="start" style="fill:#888">WHEN NO PLACE</text>
+<text x="572.0" y="68.3" class="l" text-anchor="start" style="fill:#888">IS FREE</text>
+<text x="717.0" y="54.3" class="l" text-anchor="start" style="fill:#888">TIME LIMIT</text>
+<text x="922.0" y="54.3" class="l" text-anchor="start" style="fill:#888">PAGES</text>
+<rect x="15.0" y="80.0" width="1070.0" height="67.0" rx="6" fill="#eef4fb" stroke="#d9dde3" stroke-width="1"/>
+<rect x="15.0" y="80.0" width="6.0" height="67.0" rx="2" fill="#1565c0"/>
+<text x="29.0" y="100.5" class="t" text-anchor="start">Operations</text>
+<text x="29.0" y="115.2" class="j" text-anchor="start">ExtractText,</text>
+<text x="29.0" y="129.2" class="j" text-anchor="start">ToSearchablePDF</text>
+<text x="197.0" y="102.1" class="s" text-anchor="start">the request thread,</text>
+<text x="197.0" y="117.1" class="s" text-anchor="start">inside its transaction</text>
+<text x="397.0" y="102.1" class="s" text-anchor="start">2: sync.max.concurrent</text>
+<text x="397.0" y="117.1" class="s" text-anchor="start">(0 = no limit)</text>
+<text x="572.0" y="102.1" class="s" text-anchor="start" style="fill:#c62828">503 at once,</text>
+<text x="572.0" y="117.1" class="s" text-anchor="start" style="fill:#c62828">no wait</text>
+<text x="717.0" y="102.1" class="s" text-anchor="start">transaction left − 60 s;</text>
+<text x="717.0" y="117.1" class="s" text-anchor="start">searchable PDF: 413</text>
+<text x="717.0" y="132.1" class="s" text-anchor="start">when it is reached</text>
+<text x="922.0" y="102.1" class="s" text-anchor="start">tesseract.max.pages</text>
+<text x="922.0" y="117.1" class="s" text-anchor="start">(200); searchable</text>
+<text x="922.0" y="132.1" class="s" text-anchor="start">PDF: 413 above</text>
+<rect x="15.0" y="155.0" width="1070.0" height="70.0" rx="6" fill="#fff6ec" stroke="#d9dde3" stroke-width="1"/>
+<rect x="15.0" y="155.0" width="6.0" height="70.0" rx="2" fill="#e65100"/>
+<text x="29.0" y="175.6" class="t" text-anchor="start">Automatic OCR,</text>
+<text x="29.0" y="192.6" class="t" text-anchor="start">ProcessDocuments</text>
+<text x="29.0" y="207.2" class="j" text-anchor="start">OCRWork</text>
+<text x="197.0" y="177.1" class="s" text-anchor="start">the ocr queue, the OCR</text>
+<text x="197.0" y="192.1" class="s" text-anchor="start">outside any transaction</text>
+<text x="397.0" y="177.1" class="s" text-anchor="start">2: automatic.threads</text>
+<text x="397.0" y="192.1" class="s" text-anchor="start">(read at startup)</text>
+<text x="572.0" y="177.1" class="s" text-anchor="start">the works wait</text>
+<text x="572.0" y="192.1" class="s" text-anchor="start">in the queue</text>
+<text x="717.0" y="177.1" class="s" text-anchor="start">none; each command is</text>
+<text x="717.0" y="192.1" class="s" text-anchor="start">killed after</text>
+<text x="717.0" y="207.1" class="s" text-anchor="start">tesseract.timeout (1800 s)</text>
+<text x="922.0" y="177.1" class="s" text-anchor="start">tesseract.max.pages</text>
+<text x="922.0" y="192.1" class="s" text-anchor="start">(200), then flagged</text>
+<text x="922.0" y="207.1" class="s" text-anchor="start">truncated</text>
+<rect x="15.0" y="233.0" width="1070.0" height="82.0" rx="6" fill="#e9f6f7" stroke="#d9dde3" stroke-width="1"/>
+<rect x="15.0" y="233.0" width="6.0" height="82.0" rx="2" fill="#00838f"/>
+<text x="29.0" y="253.6" class="t" text-anchor="start">Fulltext</text>
+<text x="29.0" y="270.6" class="t" text-anchor="start">extraction</text>
+<text x="29.0" y="285.1" class="j" text-anchor="start">OCRFulltextConverter</text>
+<text x="197.0" y="255.1" class="s" text-anchor="start">the common queue, inside</text>
+<text x="197.0" y="270.1" class="s" text-anchor="start">its transaction; a client</text>
+<text x="197.0" y="285.1" class="s" text-anchor="start">@convert: in the request</text>
+<text x="397.0" y="255.1" class="s" text-anchor="start">no limit of its own:</text>
+<text x="397.0" y="270.1" class="s" text-anchor="start">the common threads (4),</text>
+<text x="397.0" y="285.1" class="s" text-anchor="start">shared with other works</text>
+<text x="572.0" y="255.1" class="s" text-anchor="start">the extraction waits</text>
+<text x="572.0" y="270.1" class="s" text-anchor="start">in the common queue</text>
+<text x="717.0" y="255.1" class="s" text-anchor="start">lowest of 120 s</text>
+<text x="717.0" y="270.1" class="s" text-anchor="start">(fulltext.max.duration) and</text>
+<text x="717.0" y="285.1" class="s" text-anchor="start">transaction left − 60 s;</text>
+<text x="717.0" y="300.1" class="s" text-anchor="start">&lt; 10 s left: no OCR</text>
+<text x="922.0" y="255.1" class="s" text-anchor="start">fulltext.max.pages</text>
+<text x="922.0" y="270.1" class="s" text-anchor="start">(30)</text>
+<rect x="15.0" y="323.0" width="1070.0" height="53.0" rx="6" fill="#f3f4f6" stroke="#d9dde3" stroke-width="1"/>
+<rect x="15.0" y="323.0" width="6.0" height="53.0" rx="2" fill="#5f6368"/>
+<text x="29.0" y="343.6" class="t" text-anchor="start">Your Java code</text>
+<text x="29.0" y="358.1" class="j" text-anchor="start">OCRService.ocr</text>
+<text x="197.0" y="345.1" class="s" text-anchor="start">the caller's thread</text>
+<text x="397.0" y="345.1" class="s" text-anchor="start">no limit</text>
+<text x="572.0" y="345.1" class="s" text-anchor="start">–</text>
+<text x="717.0" y="345.1" class="s" text-anchor="start">only the one set in</text>
+<text x="717.0" y="360.1" class="s" text-anchor="start">OCROptions.timeLimit</text>
+<text x="922.0" y="345.1" class="s" text-anchor="start">OCROptions.maxPages</text>
+<text x="922.0" y="360.1" class="s" text-anchor="start">and tesseract.max.pages</text>
+<text x="15.0" y="412.0" class="l" text-anchor="start" style="fill:#555">SHARED BY ALL THE WAYS IN · THE PROVIDER</text>
+<rect x="15.0" y="424.0" width="347.3" height="72.0" rx="8" fill="#ffffff" stroke="#d9dde3" stroke-width="1"/>
+<rect x="15.0" y="424.0" width="347.3" height="5.0" rx="2" fill="#6a1b9a"/>
+<text x="29.0" y="448.6" class="t" text-anchor="start" style="fill:#6a1b9a">One provider instance</text>
+<text x="29.0" y="466.1" class="s" text-anchor="start">shared by all the threads and ways in:</text>
+<text x="29.0" y="481.1" class="s" text-anchor="start">a provider must be thread-safe</text>
+<rect x="376.3" y="424.0" width="347.3" height="72.0" rx="8" fill="#ffffff" stroke="#d9dde3" stroke-width="1"/>
+<rect x="376.3" y="424.0" width="347.3" height="5.0" rx="2" fill="#6a1b9a"/>
+<text x="390.3" y="448.6" class="t" text-anchor="start" style="fill:#6a1b9a">One thread per Tesseract process</text>
+<text x="390.3" y="466.1" class="s" text-anchor="start">tesseract.threads (1, read at startup):</text>
+<text x="390.3" y="481.1" class="s" text-anchor="start">OMP_THREAD_LIMIT of each process</text>
+<rect x="737.7" y="424.0" width="347.3" height="72.0" rx="8" fill="#ffffff" stroke="#d9dde3" stroke-width="1"/>
+<rect x="737.7" y="424.0" width="347.3" height="5.0" rx="2" fill="#6a1b9a"/>
+<text x="751.7" y="448.6" class="t" text-anchor="start" style="fill:#6a1b9a">A time limit per command</text>
+<text x="751.7" y="466.1" class="s" text-anchor="start">tesseract.timeout (1800 s); in a transaction,</text>
+<text x="751.7" y="481.1" class="s" text-anchor="start">cut to the time left, no start under 5 s</text>
+<rect x="15.0" y="508.0" width="347.3" height="72.0" rx="8" fill="#ffffff" stroke="#d9dde3" stroke-width="1"/>
+<rect x="15.0" y="508.0" width="347.3" height="5.0" rx="2" fill="#6a1b9a"/>
+<text x="29.0" y="532.5" class="t" text-anchor="start" style="fill:#6a1b9a">Disk</text>
+<text x="29.0" y="550.1" class="s" text-anchor="start">one chunk of page images at a time:</text>
+<text x="29.0" y="565.1" class="s" text-anchor="start">tesseract.chunk.pages (10)</text>
+<rect x="376.3" y="508.0" width="347.3" height="72.0" rx="8" fill="#ffffff" stroke="#d9dde3" stroke-width="1"/>
+<rect x="376.3" y="508.0" width="347.3" height="5.0" rx="2" fill="#6a1b9a"/>
+<text x="390.3" y="532.5" class="t" text-anchor="start" style="fill:#6a1b9a">Memory and time of a page</text>
+<text x="390.3" y="550.1" class="s" text-anchor="start">no page over tesseract.max.pixels (50 M);</text>
+<text x="390.3" y="565.1" class="s" text-anchor="start">a caller's dpi ≤ tesseract.max.dpi (400)</text>
+<rect x="737.7" y="508.0" width="347.3" height="72.0" rx="8" fill="#ffffff" stroke="#d9dde3" stroke-width="1"/>
+<rect x="737.7" y="508.0" width="347.3" height="5.0" rx="2" fill="#6a1b9a"/>
+<text x="751.7" y="532.5" class="t" text-anchor="start" style="fill:#6a1b9a">Stored text</text>
+<text x="751.7" y="550.1" class="s" text-anchor="start">automatic OCR and ProcessDocuments:</text>
+<text x="751.7" y="565.1" class="s" text-anchor="start">≤ text.max.chars (1,000,000)</text>
+<rect x="15.0" y="600.0" width="1070.0" height="50.0" rx="8" fill="#fdecea" stroke="#c62828" stroke-width="1.2"/>
+<text x="31.0" y="621.5" class="t" text-anchor="start" style="fill:#c62828">Worst case on one node: 2 (operations) + 2 (ocr queue) + 4 (common queue) Tesseract processes at once,</text>
+<text x="31.0" y="637.1" class="s" text-anchor="start">plus the conversions asked by clients and your own code. Size the CPUs and the memory of the node for it.</text>
+</svg>
