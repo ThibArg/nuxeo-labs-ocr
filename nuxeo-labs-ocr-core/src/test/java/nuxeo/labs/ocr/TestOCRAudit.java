@@ -76,20 +76,6 @@ public class TestOCRAudit extends AbstractTestOCRAudit {
     }
 
     @Test
-    public void testFailedIsInTheComment() throws Exception {
-        MockOCRProvider.failed = true;
-        try {
-            DocumentModel doc = createOCRedDocument();
-
-            var entries = getEntries(doc, OCRConstants.EVENT_OCR_DONE);
-            assertEquals("OCR text stored: file:content (mock, mocklang, 1 page(s), truncated, failed)",
-                    entries.get(0).getComment());
-        } finally {
-            MockOCRProvider.failed = false;
-        }
-    }
-
-    @Test
     public void testSaveOfTheResultsStaysSilent() throws Exception {
         DocumentModel doc = createOCRedDocument();
 

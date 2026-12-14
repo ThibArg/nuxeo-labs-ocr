@@ -21,7 +21,6 @@ package nuxeo.labs.ocr;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -85,7 +84,6 @@ public class TestOCRDocumentProcessor {
     public void tearDown() {
         MockOCRProvider.onOCR = null;
         MockOCRProvider.fixedText = null;
-        MockOCRProvider.failed = false;
     }
 
     protected DocumentModel createFile(String name, Blob blob) {
@@ -152,56 +150,6 @@ public class TestOCRDocumentProcessor {
         assertEquals(1, results.size());
         assertEquals("forced text", results.get(0).get(OCRConstants.RESULT_TEXT));
         assertEquals(2, OCRDoneTestListener.EVENTS.size());
-    }
-
-    @Test
-    public void testResultOfAFailedOCRIsOCRedAgain() throws Exception {
-        DocumentModel doc = createFile("scan", OCRTestUtils.scannedPdfBlob("ignored"));
-        // A later chunk failed: the pages before it are stored, without the digest
-        MockOCRProvider.failed = true;
-        MockOCRProvider.fixedText = "first pages";
-        assertEquals(List.of("file:content"), process(doc, null));
-        Map<String, Serializable> result = OCRDocumentProcessor.getResults(reload(doc)).get(0);
-        assertEquals("first pages", result.get(OCRConstants.RESULT_TEXT));
-        assertEquals(Boolean.TRUE, result.get(OCRConstants.RESULT_TRUNCATED));
-        assertEquals(Boolean.TRUE, result.get(OCRConstants.RESULT_FAILED));
-        assertNull(result.get(OCRConstants.RESULT_DIGEST));
-        assertEquals(1, OCRDoneTestListener.EVENTS.size());
-
-        // OCRed again without force, and the complete result replaces the partial one
-        MockOCRProvider.failed = false;
-        MockOCRProvider.fixedText = "whole text";
-        assertEquals(List.of("file:content"), process(doc, null));
-        assertEquals(2, MockOCRProvider.CALLS.get());
-        List<Map<String, Serializable>> results = OCRDocumentProcessor.getResults(reload(doc));
-        assertEquals(1, results.size());
-        result = results.get(0);
-        assertEquals("whole text", result.get(OCRConstants.RESULT_TEXT));
-        assertEquals(Boolean.FALSE, result.get(OCRConstants.RESULT_TRUNCATED));
-        assertEquals(Boolean.FALSE, result.get(OCRConstants.RESULT_FAILED));
-        assertEquals(reload(doc).getPropertyValue("file:content/digest"), result.get(OCRConstants.RESULT_DIGEST));
-        assertEquals(2, OCRDoneTestListener.EVENTS.size());
-
-        // Positive control: a complete result is not OCRed again
-        assertEquals(List.of(), process(doc, null));
-        assertEquals(2, MockOCRProvider.CALLS.get());
-    }
-
-    @Test
-    public void testFailedOCRDoesNotReplaceACompleteResult() throws Exception {
-        DocumentModel doc = createFile("scan", OCRTestUtils.scannedPdfBlob("ignored"));
-        MockOCRProvider.fixedText = "whole text";
-        assertEquals(List.of("file:content"), process(doc, null));
-
-        MockOCRProvider.failed = true;
-        MockOCRProvider.fixedText = "first pages";
-        assertEquals(List.of(),
-                OCRDocumentProcessor.process(session.getRepositoryName(), doc.getId(), null, true));
-        assertEquals(2, MockOCRProvider.CALLS.get());
-        Map<String, Serializable> result = OCRDocumentProcessor.getResults(reload(doc)).get(0);
-        assertEquals("whole text", result.get(OCRConstants.RESULT_TEXT));
-        assertEquals(Boolean.FALSE, result.get(OCRConstants.RESULT_FAILED));
-        assertEquals(1, OCRDoneTestListener.EVENTS.size());
     }
 
     @Test

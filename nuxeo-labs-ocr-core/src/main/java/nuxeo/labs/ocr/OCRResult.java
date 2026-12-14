@@ -30,26 +30,15 @@ import org.nuxeo.ecm.core.api.Blob;
  * @param searchablePdf the searchable PDF, or {@code null} when it was not requested
  * @param pageCount the number of pages processed
  * @param durationMs the duration of the OCR, in milliseconds
- * @param truncated {@code true} when the provider stopped before the end of the document (a page or time limit, or a
- *            failure after the first pages): the text and the searchable PDF hold only the pages processed
- * @param failed {@code true} when the provider stopped on an error after the first pages, not on a limit: another
- *            attempt may give the whole text. Implies {@code truncated}
+ * @param truncated {@code true} when the provider stopped before the end of the document (a page or time limit): the
+ *            text and the searchable PDF hold only the pages processed
  * @since 2025.1
  */
 public record OCRResult(String provider, String languages, String text, Blob searchablePdf, int pageCount,
-        long durationMs, boolean truncated, boolean failed) {
+        long durationMs, boolean truncated) {
 
     public OCRResult {
         text = text == null ? "" : text;
-        truncated = truncated || failed;
-    }
-
-    /**
-     * Result of a call that did not fail: the whole document, or the pages before a limit when {@code truncated}.
-     */
-    public OCRResult(String provider, String languages, String text, Blob searchablePdf, int pageCount,
-            long durationMs, boolean truncated) {
-        this(provider, languages, text, searchablePdf, pageCount, durationMs, truncated, false);
     }
 
     /**
@@ -57,6 +46,6 @@ public record OCRResult(String provider, String languages, String text, Blob sea
      */
     public OCRResult(String provider, String languages, String text, Blob searchablePdf, int pageCount,
             long durationMs) {
-        this(provider, languages, text, searchablePdf, pageCount, durationMs, false, false);
+        this(provider, languages, text, searchablePdf, pageCount, durationMs, false);
     }
 }

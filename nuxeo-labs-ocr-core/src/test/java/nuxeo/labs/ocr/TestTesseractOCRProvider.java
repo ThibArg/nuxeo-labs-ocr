@@ -174,8 +174,6 @@ public class TestTesseractOCRProvider {
         OCRResult result = provider.ocr(OCRTestUtils.scannedPdfBlob(TEXT_1, TEXT_2), OCROptions.text("eng"));
         assertEquals(1, result.pageCount());
         assertTrue(result.truncated());
-        // A limit, not a failure
-        assertFalse(result.failed());
         assertTrue(result.text(), result.text().contains(TEXT_1));
         assertEquals(-1, result.text().indexOf(TEXT_2));
     }
@@ -254,7 +252,6 @@ public class TestTesseractOCRProvider {
         result = provider.ocr(blob, OCROptions.text("eng").withTimeLimit(Duration.ofMillis(1)));
         assertEquals(1, result.pageCount());
         assertTrue(result.truncated());
-        assertFalse(result.failed());
         assertTrue(result.text(), result.text().contains(TEXT_1));
         assertEquals(-1, result.text().indexOf(TEXT_2));
     }
@@ -293,7 +290,7 @@ public class TestTesseractOCRProvider {
 
     @Test
     @WithFrameworkProperty(name = TesseractOCRProvider.PROP_CHUNK_PAGES, value = "1")
-    public void testFailedChunkKeepsPreviousPages() throws Exception {
+    public void testFailedChunkFailsTheOCR() throws Exception {
         assumeTesseract();
         var runs = new AtomicInteger();
         var failing = new TesseractOCRProvider() {
@@ -306,18 +303,13 @@ public class TestTesseractOCRProvider {
                 super.runTesseract(input, outputBase, languages, psm, searchablePdf);
             }
         };
-        OCRResult result = failing.ocr(OCRTestUtils.scannedPdfBlob(TEXT_1, TEXT_2), OCROptions.text("eng"));
-        assertEquals(1, result.pageCount());
-        assertTrue(result.truncated());
-        // Another attempt may OCR the whole document
-        assertTrue(result.failed());
-        assertTrue(result.text(), result.text().contains(TEXT_1));
-        assertEquals(-1, result.text().indexOf(TEXT_2));
-
-        // A searchable PDF missing pages is not returned
-        runs.set(0);
         Blob blob = OCRTestUtils.scannedPdfBlob(TEXT_1, TEXT_2);
-        var e = assertThrows(NuxeoException.class, () -> failing.ocr(blob, OCROptions.searchablePdf("eng")));
+        // No partial text: the failure of a chunk is the failure of the OCR
+        var e = assertThrows(NuxeoException.class, () -> failing.ocr(blob, OCROptions.text("eng")));
+        assertEquals("Second chunk failed", e.getMessage());
+        // Same for a searchable PDF
+        runs.set(0);
+        e = assertThrows(NuxeoException.class, () -> failing.ocr(blob, OCROptions.searchablePdf("eng")));
         assertEquals("Second chunk failed", e.getMessage());
     }
 

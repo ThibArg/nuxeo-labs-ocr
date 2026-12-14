@@ -36,19 +36,14 @@
       <xs:element name="pageCount" type="xs:long" />
       <xs:element name="durationMs" type="xs:long" />
       <xs:element name="date" type="xs:date" />
-      <!--
-        Digest of the OCRed blob: tells which content the text belongs to, and that it needs no new OCR. Empty when
-        the OCR failed: the blob is OCRed again.
-      -->
+      <!-- Digest of the OCRed blob: tells which content the text belongs to, and that it needs no new OCR -->
       <xs:element name="digest" type="xs:string" />
       <xs:element name="text" type="nxs:clob" />
       <!--
-        True when the text is not that of the whole blob: pages not OCRed (page limit of the provider, or failure),
-        or text cut to nuxeo.labs.ocr.text.max.chars.
+        True when the text is not that of the whole blob: pages not OCRed (page limit of the provider), or text cut
+        to nuxeo.labs.ocr.text.max.chars.
       -->
       <xs:element name="truncated" type="xs:boolean" />
-      <!-- True when the OCR stopped on an error after the first pages: the text holds the pages OCRed before it -->
-      <xs:element name="failed" type="xs:boolean" />
     </xs:sequence>
   </xs:complexType>
 
