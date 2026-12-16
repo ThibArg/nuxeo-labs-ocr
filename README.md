@@ -334,7 +334,7 @@ The text is stored in a regular field of the document, `ocr:results/*/text` (fac
 | The text is in a field you can read | **No** | **Yes** |
 | Handles | all the file fields, all the document types | the configured mime types, fields and document types or facets |
 | Default mime types | PDF and images | PDF |
-| Picture documents | the file and its views, see [Picture Documents and the Fulltext Option](#picture-documents-and-the-fulltext-option) | optionally, one of the views, see [Picture Documents](#picture-documents) |
+| Picture documents | the file, when the OCR can read it; the views only in some cases, see [Picture Documents and the Fulltext Option](#picture-documents-and-the-fulltext-option) | optionally, one of the views, see [Picture Documents](#picture-documents) |
 | Documents that already exist | the `extractBinaryFulltext` bulk action of Nuxeo (a few short scans only, see [its limit](#fulltext-indexing-of-scans)) | the `OCR.ProcessDocuments` operation |
 | `ocrDone` event | No | Yes |
 | Details | [Fulltext Indexing of Scans](#fulltext-indexing-of-scans) | [Automatic OCR](#automatic-ocr) |
@@ -587,11 +587,16 @@ A PDF mixing text pages and scanned pages has enough text to be considered a reg
 
 ### Picture Documents and the Fulltext Option
 
-Nuxeo extracts the text of all the files of a document, and the 5 views of a Picture (`Thumbnail`, `Small`, `Medium`, `FullHD`, `OriginalJpeg`) are files too. With this option, the file of a Picture is OCRed when the OCR can read it (not a Photoshop or RAW file, for example), and each computed view is OCRed too: the same text up to 5 times, with noise from the small views, `OriginalJpeg` being a full-size image. Nuxeo computes the views in the background after the upload, and their save starts a new extraction: the file is read again, from the cache when its OCR succeeded.
+Nuxeo extracts the text of all the files of a document, and the 5 views of a Picture (`Thumbnail`, `Small`, `Medium`, `FullHD`, `OriginalJpeg`) are files too. But Nuxeo extracts the text of a new Picture once, while its views still hold a placeholder image: it computes the views in the background, and does not extract their text when it saves them (on purpose). So, with this option:
 
-The placeholder image Nuxeo sets in the views until they are computed is never OCRed: it holds no text. It is recognized by its file name, `empty_picture.png` by default: an image of yours with this name is not OCRed by this option either.
+- The file of a Picture is OCRed when the OCR can read it (PNG, JPEG, TIFF, BMP).
+- The placeholder image is never OCRed: it holds no text. It is recognized by its file name, `empty_picture.png` by default: an image of yours with this name is not OCRed by this option either.
+- The views are usually not OCRed. A Picture whose file the OCR cannot read (Photoshop, RAW, ...) gets no text: to make them searchable, use the automatic OCR with [Picture Documents](#picture-documents).
+- The views are OCRed when the text of the Picture is extracted again once they exist: by the `extractBinaryFulltext` bulk action, or when the extraction of a new Picture starts after its views are computed (a busy server, an import). Their text is then indexed up to 5 times (`Thumbnail` gives little or nothing), and `OriginalJpeg` is a full-size image.
 
-To OCR the file only, exclude the views from the text extraction of the repository, in an XML extension (for example in Nuxeo Studio). For a MongoDB repository:
+Checked on a Nuxeo 2025.30 server (December 2026).
+
+To never OCR the views, exclude them from the text extraction of the repository, in an XML extension (for example in Nuxeo Studio). For a MongoDB repository:
 
 ```xml
 <require>default-repository-config</require>
@@ -608,8 +613,8 @@ To OCR the file only, exclude the views from the text extraction of the reposito
 
 - It is added to the configuration of the repository: the other exclusions (`thumb:thumbnail` by default) are kept.
 - The path must end with `/*/content`: `picture:views` alone has no effect.
-- With it, a Picture whose file the OCR cannot read (Photoshop, RAW, ...) gets no text. To make them searchable, use the automatic OCR with [Picture Documents](#picture-documents).
-- Checked on a Nuxeo 2025 server with MongoDB: one OCR per Picture instead of 6. With PostgreSQL, the extension point is not the same.
+- With it, a Picture whose file the OCR cannot read (Photoshop, RAW, ...) never gets text from this option, even once its views exist.
+- Checked on a Nuxeo 2025 server with MongoDB. With PostgreSQL, the extension point is not the same.
 
 ## Java API
 
