@@ -5,23 +5,66 @@
 >
 > Do not use as is for now.
 
-A Nuxeo LTS 2025 plugin (2025.16 or later) that adds OCR to Nuxeo: extract the text of scanned PDFs and images and build searchable PDFs, on demand or automatically:
+A Nuxeo LTS 2025 plugin (2025.16 or later) that adds OCR to Nuxeo, using an external tool ([Tesseract](https://tesseractocr.org) by default): extract the text from scanned PDFs or images, on demand or automatically:
+
+## TL;DR
 
 * **On demand**: use the [operations](#automation-operations) to run the OCR whenever your business logic requires it, then handle the result.
 * **Automatic extraction** is done using one of two optional features, both disabled by default:
   * **Automatic OCR**: OCR a document when its file changes and store the text on the document, in a dedicated facet/schema.
+    * Contribute to the [`automatic`](#configuration) extension point to process only the content you need (xpath, document type, facet, mime-type)
   * **Fulltext option**: make scans findable by the search of Nuxeo, without storing anything on the document.
   * They are two different things: see [Automatic OCR vs Fulltext](#automatic-ocr-vs-fulltext).
+* **Examples**
+  * Automatic extraction to the Nuxeo fulltext index. Can also handle images.
+  ```bash
+  # No storage
+  nuxeo.labs.ocr.automatic.enabled=false      # Default value
+  # Contributed to Nuxeo fulltext index
+  nuxeo.labs.ocr.fulltext.enabled=true
+  ```
 
-OCR is exposed as a **service with pluggable providers**. The plugin ships one provider, [Tesseract](https://github.com/tesseract-ocr/tesseract), which is the default. Other OCR engines can be added later, by this plugin or by yours, without changing the operations or the code calling the service.
+  * Save extraction to the `OCR` facet (`ocr` schema). As a string field, it is also part of the fulltext index
+  ```bash
+  # Storage
+  nuxeo.labs.ocr.automatic.enabled=true
+  # To also OCR images (plugin handles a rendition, based on the XML contribution. It does not OCR file:content):
+  nuxeo.labs.ocr.automatic.pictures.enabled=true     # Default is false
+  # No Nuxeo fulltest index
+  nuxeo.labs.ocr.fulltext.enabled=false      # Default value
+  ```
 
-> [!IMPORTANT]
-> Installing the Marketplace package is not enough: **Tesseract must be installed in your Nuxeo Docker image**. A Marketplace package is installed by the `nuxeo` user and cannot install system packages. See [Install Tesseract](#1-install-tesseract-in-the-nuxeo-docker-image): it is a couple of lines in your Dockerfile.
+  To process only a specific xpath (and only documents with this xpath):
+
+  ```xml
+  <extension target="nuxeo.labs.ocr.service" point="automatic">
+    <automatic enabled="true">
+      <xpath>product:scannedUsageDoc</xpath>
+      <!-- Only application/pdf will be handled when no explicit <mime-type> is declared.
+           You can add more. For example: -->
+      <mime-type>application/pd</mime-type>
+      <mime-type>image/tiff</mime-type>
+    </automatic>
+  </extension>
+  ```
+
+> [!TIP]
+> There are limits (number of pages, ...), to avoid overloading the server, or getting a transaction timeout error
+> etc. if a file takes too much time to process (hundreds of pages, big resolution, etc.). Limits can be tuned, see
+> the configuration parameters.
+
+OCR is exposed as a **service with pluggable providers**:
+
+* The plugin ships one provider, [Tesseract](https://github.com/tesseract-ocr/tesseract), which is the default.
+  * **Important**: Installing the Marketplace package is not enough: **Tesseract must be installed in your Nuxeo Docker image**. See [Install Tesseract](#1-install-tesseract-in-the-nuxeo-docker-image): it is a couple of lines in your Dockerfile. 
+* Other OCR engines can be added later, by this plugin or by yours, without changing the operations or the code calling the service.
 
 > [!IMPORTANT]
 > This is a **Nuxeo Presales Sandbox plugin**: it is not part of the Nuxeo Platform and it is **not
 > supported**. If you need the feature, **we strongly recommend that a Nuxeo Partner forks the code
 > and takes ownership** (tuning, maintenance, support).
+
+## Table of Content
 
 * [How it Works](#how-it-works)
 * [Tesseract - Default Provider](#tesseract---default-provider)
@@ -48,13 +91,14 @@ The whole flow, with its checks, chunks and limits, is drawn in [docs-how-it-wor
 - An **image** (PNG, JPEG, BMP) is sent to the `tesseract` command line.
 - A **TIFF** is first split into one image per page with ImageMagick (`magick`, already in the Nuxeo Docker image), so that every page is OCRed.
 - A **PDF** is first converted to one image per page with `pdftoppm` (poppler-utils, already in the Nuxeo Docker image).
+
+> [!NOTE]
+> This is specific to Tesseract, which cannot read TIFFs/PDFs directly. Another provider may be able to read them as is.
+
 - The pages are processed by chunks of 10 (`nuxeo.labs.ocr.tesseract.chunk.pages`): the images of a chunk are created, OCRed by one `tesseract` run, then deleted before the next chunk, so a long document never fills the disk with page images. The texts of the chunks make a single text and, on request, their searchable PDFs are merged into one with `pdfunite` (poppler-utils).
 - At most 200 pages are OCRed by default (`nuxeo.labs.ocr.tesseract.max.pages`). The text of a longer document says it is truncated; a searchable PDF of it is refused.
 - A file with a page whose image would exceed 50 million pixels (`nuxeo.labs.ocr.tesseract.max.pixels`) is refused: the sizes are read first, without decoding the pixels, and nothing is converted. The operations fail with a 413 status; the automatic OCR and the fulltext option log a warning and leave the file without OCR. For a plan or a poster, raise the limit or lower the dpi.
 - Before anything runs, the content of an image is checked against its type: a file declared as an image whose content is not one is rejected (HTTP 400).
-
-> [!NOTE]
-> This is specific to Tesseract, which cannot read PDFs directly. Another provider may be able to read them as is.
 
 Everything runs locally, inside the Nuxeo container: no document leaves the server. Commands are run through the Nuxeo `CommandLineExecutor` service, with a time limit.
 
@@ -71,18 +115,24 @@ Add this to the Dockerfile that builds your Nuxeo image:
 # Languages to install, in addition to English (always installed with Tesseract)
 ARG OCR_LANGS="fra"
 
+# Be root
 USER 0
+
+. . . other install . . .
+
+# Install Tesseract
 RUN dnf -y install tesseract $(for lang in ${OCR_LANGS}; do echo "tesseract-langpack-${lang}"; done) \
   && dnf clean all
+
+. . . other install . . .
+
+# Back to user
 USER 900
 ```
 
 Then install the plugin as any other Marketplace package.
 
 To check the installation, call the `OCR.GetInfo` operation: it tells if Tesseract is available and lists the installed languages.
-
-> [!NOTE]
-> The Nuxeo LTS 2025 image is based on Oracle Linux 9, whose repositories provide **Tesseract 4.1.1** (the LSTM engine, same engine family as Tesseract 5). The commands the plugin runs were checked with 4.1.1 in a Nuxeo 2025.30 image (ImageMagick 7.1.1, poppler 21.01), through the operations, the automatic OCR (also of Picture documents) and the fulltext option. The unit tests run with 5.5 on macOS. If you need Tesseract 5 in the image, build it from source in your Dockerfile: the plugin only needs a `tesseract` command in the `PATH`.
 
 ### 2. Languages
 
@@ -308,7 +358,7 @@ There is no loop between the two: storing the result of the automatic OCR change
 > [!IMPORTANT]
 > This is not the [fulltext option](#fulltext-indexing-of-scans), and you normally enable only one of the two. See [Automatic OCR vs Fulltext](#automatic-ocr-vs-fulltext).
 
-When this feature is enabled, Nuxeo OCRs a document in the background each time a file is added to it or replaced, and stores the text on the document. It is disabled by default.
+When this feature is enabled, Nuxeo OCRs a document in the background each time a file is added to it or replaced, and stores the text on the document, in the `OCR` Facet / `ocr` schema. It is disabled by default.
 
 To enable it for the main file (`file:content`) of all the documents, PDF only, set this in `nuxeo.conf`:
 
@@ -318,12 +368,15 @@ nuxeo.labs.ocr.automatic.enabled=true
 
 ### What it Does
 
-- When a document is created or modified, the plugin looks at the configured fields. A field whose file was **added or replaced**, with an accepted mime type, is OCRed. Modifying anything else in the document (its title, ...) does not run an OCR.
-- The OCR runs **in the background**, after the document is saved, on a dedicated work queue (`ocr`). `nuxeo.labs.ocr.automatic.threads` sets how many run at the same time.
-- A **PDF that already has text** is not OCRed (see `nuxeo.labs.ocr.pdf.min.chars`).
+- When a document is created or modified, the plugin looks at the configured fields. A field whose file was added or replaced, with an accepted mime type, is OCRed. Modifying anything else in the document (its title, ...) does not run an OCR.
+- The OCR runs in the background, after the document is saved, on a dedicated work queue (`ocr`). `nuxeo.labs.ocr.automatic.threads` sets how many run at the same time.
+- A PDF that already has text is not OCRed (see `nuxeo.labs.ocr.pdf.min.chars`).
 - It uses the default provider and its default languages.
 - The result is stored in the `ocr:results` field, which comes with the `OCR` facet added to the document.
-- Storing the result is not a user change: no new version, `dc:modified` and `dc:lastContributor` are not changed, no audit entry (unless you ask for one, see [Audit Entry](#audit-entry)).
+
+> [!IMPORTANT]
+> Storing the result is not a user change: no new version, `dc:modified` and `dc:lastContributor` are not changed, no audit entry (unless you ask for one, see [Audit Entry](#audit-entry)).
+
 - When a file is replaced or removed, its previous result is removed in the same save (and the facet with the last result, unless the `OCR` facet is declared on the document type): a stored text never describes an older file. This is done by the automatic OCR only: see the exceptions in [Limits](#limits).
 - Proxies and versions are ignored.
 - An OCR failure is logged as a warning and the document is left as it is. When the OCR is interrupted because Nuxeo is stopping, the work is not marked as done: it runs again after the restart.
@@ -372,14 +425,17 @@ To handle other mime types, other fields, or only some document types or facets,
 </extension>
 ```
 
-- `enabled`: `false` when not set. When `false`, the plugin does nothing when a document is created or modified.
-- `mime-type`: the accepted mime types. `application/pdf` when there is none. They must be supported by the provider.
-- `xpath`: the fields to look at. `file:content` when there is none. A document that does not have a field just ignores it. An element of a list can be given with its index (`files:files/0/file`), but wildcards (`files:files/*/file`) are not supported.
-- `doc-type`: the document types to handle. The name must be the exact type of the document: a type extending `File` is not handled by `<doc-type>File</doc-type>`.
-- `facet`: the facets of the documents to handle. A document is handled when its type is one of the `doc-type` **or** it has at least one of the facets (a facet of its type or one added to the document). All the documents when there is no `doc-type` and no `facet`.
-  - Adding a facet to an existing document does not OCR it: only a file added or replaced is OCRed. Use [`OCR.ProcessDocuments`](#ocr-existing-documents) for these documents.
-  - Removing the facet does not remove the result already stored: the document is just no longer handled, and its result stays even if its file is replaced later.
-- `pictures`: OCR the Picture documents from one of their views, the first usable one of the list. See [Picture Documents](#picture-documents). Without this element, they are handled as any other document. `OriginalJpeg`, then `FullHD`, when there is no `view`.
+* `enabled`: `false` when not set. When `false`, the plugin does nothing when a document is created or modified.
+* `mime-type`: the accepted mime types. `application/pdf` when there is none. They must be supported by the provider.
+* `xpath`: the fields to look at. `file:content` when there is none. A document that does not have a field just ignores it. An element of a list can be given with its index (`files:files/0/file`), but wildcards (`files:files/*/file`) are not supported.
+* `doc-type`: the document types to handle. The name must be the exact type of the document: a type extending `File` is not handled by `<doc-type>File</doc-type>`.
+* `facet`: the facets of the documents to handle.
+
+  A document is handled when its type is one of the `doc-type` or it has at least one of the facets. All the documents when there is no `doc-type` and no `facet`.
+  * Adding a facet to an existing document does not OCR it: only a file added or replaced is OCRed. Use [`OCR.ProcessDocuments`](#ocr-existing-documents) for these documents.
+  * Removing the facet does not remove the result already stored: the document is just no longer handled, and its result stays even if its file is replaced later.
+
+* `pictures`: OCR the Picture documents from one of their views, the first usable one of the list. See [Picture Documents](#picture-documents). Without this element, they are handled as any other document. `OriginalJpeg`, then `FullHD`, when there is no `view`.
 
 Your contribution **replaces** the default one as a whole (lists are not merged), which is why it needs the `<require>`. It also means `nuxeo.labs.ocr.automatic.enabled` and `nuxeo.labs.ocr.automatic.pictures.enabled` are no longer read, unless you write `enabled="${nuxeo.labs.ocr.automatic.enabled:=false}"` (and the same for `pictures`).
 
@@ -446,9 +502,6 @@ The event is translated in English and French:
 
 - To be offered by the filter, the event must be in the `eventTypes` vocabulary. When the property is `true`, the plugin adds it at startup, with the label `nuxeo.labs.audit.event.ocrDone` (translated by the server). The other values of the vocabulary are kept, and so is this one if you change its label. It stays when you set the property back to `false`, like the entries already in the audit.
 - In the other languages, Web UI shows the translation keys (`eventType.ocrDone`, `activity.ocrDone`). To translate them, add these keys to the `messages-<language>.json` file of Web UI, for example from a Nuxeo Studio project.
-
-> [!NOTE]
-> The audit entry, the value added to the vocabulary and the translations deployed to the server were checked on a Nuxeo 2025.30 server, with the OpenSearch audit. How the entry shows in the screens of Web UI was **not verified**: check it before relying on it.
 
 ### OCR Existing Documents
 
