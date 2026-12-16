@@ -31,12 +31,15 @@ import java.time.Duration;
 
 import jakarta.inject.Inject;
 
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.nuxeo.ecm.core.api.Blob;
 import org.nuxeo.ecm.core.api.NuxeoException;
 import org.nuxeo.ecm.core.api.blobholder.SimpleBlobHolder;
 import org.nuxeo.ecm.core.convert.api.ConversionService;
+import org.nuxeo.ecm.core.convert.cache.ConversionCacheHolder;
 import org.nuxeo.ecm.core.test.CoreFeature;
 import org.nuxeo.ecm.platform.commandline.executor.api.CommandLineExecutorService;
 import org.nuxeo.runtime.test.runner.Deploy;
@@ -77,6 +80,13 @@ public class TestOCRFulltextConverter {
 
     protected String fulltext(Blob blob) throws IOException {
         return conversionService.convert("any2text", new SimpleBlobHolder(blob), null).getBlob().getString();
+    }
+
+    @Before
+    @After
+    public void clearConversionCache() {
+        // The conversion service caches results by digest in a static map: no test sees those of another
+        ConversionCacheHolder.clearCache();
     }
 
     protected void assumePdfToText() {
@@ -192,13 +202,77 @@ public class TestOCRFulltextConverter {
     public void testNoOCRNearTransactionTimeout() throws Exception {
         Blob image = OCRTestUtils.imageBlob("ignored");
         int calls = MockOCRProvider.CALLS.get();
-        assertEquals(OCR_TEXT, fulltext(image));
-        assertEquals(calls + 1, MockOCRProvider.CALLS.get());
 
         // Less than the margin is left before the transaction timeout: no OCR, the indexing goes on
         TransactionHelper.commitOrRollbackTransaction();
         TransactionHelper.startTransaction(30);
         assertEquals("", fulltext(image));
+        assertEquals(calls, MockOCRProvider.CALLS.get());
+
+        // The empty text is not cached: the next extraction, with time left, runs the OCR
+        TransactionHelper.commitOrRollbackTransaction();
+        TransactionHelper.startTransaction();
+        assertEquals(OCR_TEXT, fulltext(image));
+        assertEquals(calls + 1, MockOCRProvider.CALLS.get());
+    }
+
+    // ==================== Cache and placeholder ====================
+
+    @Test
+    @WithFrameworkProperty(name = OCRFulltextConverter.PROP_ENABLED, value = "true")
+    public void testSuccessfulOCRIsCached() throws Exception {
+        Blob image = OCRTestUtils.imageBlob("cached");
+        int calls = MockOCRProvider.CALLS.get();
+        assertEquals(OCR_TEXT, fulltext(image));
+        assertEquals(calls + 1, MockOCRProvider.CALLS.get());
+        // Another blob with the same content: the text comes from the cache
+        assertEquals(OCR_TEXT, fulltext(OCRTestUtils.imageBlob("cached")));
+        assertEquals(calls + 1, MockOCRProvider.CALLS.get());
+    }
+
+    @Test
+    @WithFrameworkProperty(name = OCRFulltextConverter.PROP_ENABLED, value = "true")
+    @WithFrameworkProperty(name = OCRFulltextConverter.PROP_MAX_PAGES, value = "1")
+    public void testOCRCutByPageLimitIsCached() throws Exception {
+        // The mock processes 1 page, the page limit: another OCR would stop at the same page
+        MockOCRProvider.truncated = true;
+        try {
+            Blob image = OCRTestUtils.imageBlob("pages");
+            int calls = MockOCRProvider.CALLS.get();
+            assertEquals(OCR_TEXT, fulltext(image));
+            assertEquals(OCR_TEXT, fulltext(image));
+            assertEquals(calls + 1, MockOCRProvider.CALLS.get());
+        } finally {
+            MockOCRProvider.truncated = false;
+        }
+    }
+
+    @Test
+    @WithFrameworkProperty(name = OCRFulltextConverter.PROP_ENABLED, value = "true")
+    public void testOCRCutByTimeLimitIsNotCached() throws Exception {
+        // Cut after 1 page, below the page limit (30): the time limit stopped it, another OCR may go further
+        MockOCRProvider.truncated = true;
+        try {
+            Blob image = OCRTestUtils.imageBlob("time");
+            int calls = MockOCRProvider.CALLS.get();
+            assertEquals(OCR_TEXT, fulltext(image));
+            assertEquals(OCR_TEXT, fulltext(image));
+            assertEquals(calls + 2, MockOCRProvider.CALLS.get());
+        } finally {
+            MockOCRProvider.truncated = false;
+        }
+    }
+
+    @Test
+    @WithFrameworkProperty(name = OCRFulltextConverter.PROP_ENABLED, value = "true")
+    public void testPicturePlaceholderIsNotOCRed() throws Exception {
+        Blob placeholder = OCRTestUtils.imageBlob("placeholder");
+        placeholder.setFilename("empty_picture.png");
+        int calls = MockOCRProvider.CALLS.get();
+        assertEquals("", fulltext(placeholder));
+        assertEquals(calls, MockOCRProvider.CALLS.get());
+        // The same image under another name is OCRed: the empty text of the placeholder was not cached either
+        assertEquals(OCR_TEXT, fulltext(OCRTestUtils.imageBlob("placeholder")));
         assertEquals(calls + 1, MockOCRProvider.CALLS.get());
     }
 
@@ -212,11 +286,14 @@ public class TestOCRFulltextConverter {
         MockOCRProvider.onOCR = blob -> {
             throw new NuxeoException("OCR failed");
         };
+        Blob image = OCRTestUtils.imageBlob("failure");
         try {
-            assertEquals("", fulltext(OCRTestUtils.imageBlob("failure")));
+            assertEquals("", fulltext(image));
         } finally {
             MockOCRProvider.onOCR = null;
         }
+        // The empty text is not cached: the next extraction runs the OCR again
+        assertEquals(OCR_TEXT, fulltext(image));
     }
 
     @Test

@@ -29,7 +29,7 @@ Whatever the way in, the OCR is done by one provider instance. Only the automati
 
 ### 2a. The Operations and the Fulltext Extraction
 
-![Checks of OCR.ExtractText and OCR.ToSearchablePDF (file at the xpath, free place or 503, time limit, provider known, all pages done for a searchable PDF) and of the fulltext converter (option on, text layer, 10 s left, limits, provider).](png/02a-checks-operations-and-fulltext.png)
+![Checks of OCR.ExtractText and OCR.ToSearchablePDF (file at the xpath, free place or 503, time limit, provider known, all pages done for a searchable PDF) and of the fulltext converter (option on, text layer, Picture placeholder, 10 s left, limits, provider, cache).](png/02a-checks-operations-and-fulltext.png)
 
 An operation refuses with an HTTP status. The fulltext extraction never fails the indexing: it falls back to the text the platform would index, with a WARN.
 

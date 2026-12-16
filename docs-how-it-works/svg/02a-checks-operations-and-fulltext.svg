@@ -95,37 +95,49 @@ text{font-family:Helvetica, Arial, sans-serif;fill:#222}
 <text x="997.0" y="191.9" class="p" text-anchor="middle" style="fill:#2e7d32">its pdf2text text</text>
 <text x="997.0" y="205.9" class="p" text-anchor="middle" style="fill:#2e7d32">is indexed, no OCR</text>
 <path d="M872.0,195.5 L922.0,195.5" fill="none" stroke="#2e7d32" stroke-width="1.6" marker-end="url(#m2e7d32)"/>
-<rect x="572.0" y="244.5" width="300.0" height="47.0" rx="14" fill="#ffffff" stroke="#00838f" stroke-width="2"/>
-<text x="722.0" y="266.1" class="t" text-anchor="middle">≥ 10 s left in the transaction?</text>
-<text x="722.0" y="281.6" class="s" text-anchor="middle">after the 60 s margin</text>
+<rect x="572.0" y="244.5" width="300.0" height="79.0" rx="14" fill="#ffffff" stroke="#00838f" stroke-width="2"/>
+<text x="722.0" y="266.1" class="t" text-anchor="middle">The placeholder of</text>
+<text x="722.0" y="283.1" class="t" text-anchor="middle">a Picture view?</text>
+<text x="722.0" y="298.6" class="s" text-anchor="middle">file name empty_picture.png,</text>
+<text x="722.0" y="313.6" class="s" text-anchor="middle">until the views are computed</text>
 <path d="M722.0,226.5 L722.0,244.5" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
-<rect x="922.0" y="248.0" width="150.0" height="40.0" rx="14" fill="#e4e6ea" stroke="#5f6368" stroke-width="1.2"/>
-<text x="997.0" y="264.4" class="p" text-anchor="middle" style="fill:#5f6368">WARN, indexed</text>
-<text x="997.0" y="278.4" class="p" text-anchor="middle" style="fill:#5f6368">without OCR</text>
-<path d="M872.0,268.0 L922.0,268.0" fill="none" stroke="#5f6368" stroke-width="1.6" marker-end="url(#m5f6368)"/>
-<rect x="572.0" y="309.5" width="300.0" height="77.0" rx="6" fill="#c9eaed" stroke="#00838f" stroke-width="1.5"/>
-<text x="722.0" y="331.1" class="t" text-anchor="middle">Limits set</text>
-<text x="722.0" y="346.6" class="s" text-anchor="middle">pages: fulltext.max.pages (30)</text>
-<text x="722.0" y="361.6" class="s" text-anchor="middle">time: lowest of fulltext.max.duration</text>
-<text x="722.0" y="376.6" class="s" text-anchor="middle">(120 s) and transaction left − 60 s</text>
-<path d="M722.0,291.5 L722.0,309.5" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
-<rect x="572.0" y="404.5" width="300.0" height="61.0" rx="6" fill="#e8d5f2" stroke="#6a1b9a" stroke-width="1.5"/>
-<text x="722.0" y="426.1" class="t" text-anchor="middle">Provider: checks and OCR</text>
-<text x="722.0" y="441.6" class="s" text-anchor="middle">see diagrams 3 and 4</text>
-<text x="722.0" y="455.6" class="j" text-anchor="middle">OCRService.ocr</text>
-<path d="M722.0,386.5 L722.0,404.5" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
-<rect x="922.0" y="415.0" width="150.0" height="40.0" rx="14" fill="#e4e6ea" stroke="#5f6368" stroke-width="1.2"/>
-<text x="997.0" y="431.4" class="p" text-anchor="middle" style="fill:#5f6368">WARN, indexed</text>
-<text x="997.0" y="445.4" class="p" text-anchor="middle" style="fill:#5f6368">without OCR</text>
-<path d="M872.0,435.0 L922.0,435.0" fill="none" stroke="#5f6368" stroke-width="1.6" marker-end="url(#m5f6368)"/>
-<rect x="572.0" y="483.5" width="300.0" height="77.0" rx="6" fill="#d3ecd5" stroke="#2e7d32" stroke-width="1.5"/>
-<text x="722.0" y="505.1" class="t" text-anchor="middle">Text indexed</text>
-<text x="722.0" y="520.6" class="s" text-anchor="middle">ecm:binarytext, the pages done only</text>
-<text x="722.0" y="535.6" class="s" text-anchor="middle">not retried; the conversion cache</text>
-<text x="722.0" y="550.6" class="s" text-anchor="middle">keeps it by file digest</text>
-<path d="M722.0,465.5 L722.0,483.5" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
-<text x="572.0" y="582.5" class="e" text-anchor="start">Node stopping (interruption): rethrown, no empty text indexed.</text>
-<text x="572.0" y="597.5" class="e" text-anchor="start">PDF, PNG, JPEG, TIFF and BMP only: the other types never reach it.</text>
+<rect x="922.0" y="264.0" width="150.0" height="40.0" rx="14" fill="#e4e6ea" stroke="#5f6368" stroke-width="1.2"/>
+<text x="997.0" y="280.4" class="p" text-anchor="middle" style="fill:#5f6368">no text,</text>
+<text x="997.0" y="294.4" class="p" text-anchor="middle" style="fill:#5f6368">no OCR</text>
+<path d="M872.0,284.0 L922.0,284.0" fill="none" stroke="#5f6368" stroke-width="1.6" marker-end="url(#m5f6368)"/>
+<rect x="572.0" y="341.5" width="300.0" height="47.0" rx="14" fill="#ffffff" stroke="#00838f" stroke-width="2"/>
+<text x="722.0" y="363.1" class="t" text-anchor="middle">≥ 10 s left in the transaction?</text>
+<text x="722.0" y="378.6" class="s" text-anchor="middle">after the 60 s margin</text>
+<path d="M722.0,323.5 L722.0,341.5" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="922.0" y="338.0" width="150.0" height="54.0" rx="14" fill="#e4e6ea" stroke="#5f6368" stroke-width="1.2"/>
+<text x="997.0" y="354.4" class="p" text-anchor="middle" style="fill:#5f6368">WARN, indexed</text>
+<text x="997.0" y="368.4" class="p" text-anchor="middle" style="fill:#5f6368">without OCR,</text>
+<text x="997.0" y="382.4" class="p" text-anchor="middle" style="fill:#5f6368">not cached</text>
+<path d="M872.0,365.0 L922.0,365.0" fill="none" stroke="#5f6368" stroke-width="1.6" marker-end="url(#m5f6368)"/>
+<rect x="572.0" y="410.0" width="300.0" height="77.0" rx="6" fill="#c9eaed" stroke="#00838f" stroke-width="1.5"/>
+<text x="722.0" y="431.6" class="t" text-anchor="middle">Limits set</text>
+<text x="722.0" y="447.1" class="s" text-anchor="middle">pages: fulltext.max.pages (30)</text>
+<text x="722.0" y="462.1" class="s" text-anchor="middle">time: lowest of fulltext.max.duration</text>
+<text x="722.0" y="477.1" class="s" text-anchor="middle">(120 s) and transaction left − 60 s</text>
+<path d="M722.0,388.5 L722.0,410.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="572.0" y="505.0" width="300.0" height="61.0" rx="6" fill="#e8d5f2" stroke="#6a1b9a" stroke-width="1.5"/>
+<text x="722.0" y="526.5" class="t" text-anchor="middle">Provider: checks and OCR</text>
+<text x="722.0" y="542.1" class="s" text-anchor="middle">see diagrams 3 and 4</text>
+<text x="722.0" y="556.1" class="j" text-anchor="middle">OCRService.ocr</text>
+<path d="M722.0,487.0 L722.0,505.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<rect x="922.0" y="508.5" width="150.0" height="54.0" rx="14" fill="#e4e6ea" stroke="#5f6368" stroke-width="1.2"/>
+<text x="997.0" y="525.0" class="p" text-anchor="middle" style="fill:#5f6368">WARN, indexed</text>
+<text x="997.0" y="539.0" class="p" text-anchor="middle" style="fill:#5f6368">without OCR,</text>
+<text x="997.0" y="553.0" class="p" text-anchor="middle" style="fill:#5f6368">not cached</text>
+<path d="M872.0,535.5 L922.0,535.5" fill="none" stroke="#5f6368" stroke-width="1.6" marker-end="url(#m5f6368)"/>
+<rect x="572.0" y="584.0" width="300.0" height="77.0" rx="6" fill="#d3ecd5" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="722.0" y="605.5" class="t" text-anchor="middle">Text indexed</text>
+<text x="722.0" y="621.1" class="s" text-anchor="middle">ecm:binarytext, the pages done only</text>
+<text x="722.0" y="636.1" class="s" text-anchor="middle">cached by file digest, unless</text>
+<text x="722.0" y="651.1" class="s" text-anchor="middle">the time limit cut the OCR</text>
+<path d="M722.0,566.0 L722.0,584.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>
+<text x="572.0" y="683.0" class="e" text-anchor="start">Node stopping (interruption): rethrown, no empty text indexed.</text>
+<text x="572.0" y="698.0" class="e" text-anchor="start">PDF, PNG, JPEG, TIFF and BMP only: the other types never reach it.</text>
 <text x="353.0" y="130.5" class="e" text-anchor="middle">no</text>
 <text x="172.0" y="188.0" class="e" text-anchor="end">yes</text>
 <text x="353.0" y="219.0" class="e" text-anchor="middle">no</text>
@@ -139,7 +151,9 @@ text{font-family:Helvetica, Arial, sans-serif;fill:#222}
 <text x="716.0" y="156.0" class="e" text-anchor="end">yes</text>
 <text x="897.0" y="190.5" class="e" text-anchor="middle">yes</text>
 <text x="716.0" y="239.5" class="e" text-anchor="end">no</text>
-<text x="897.0" y="263.0" class="e" text-anchor="middle">no</text>
-<text x="716.0" y="304.5" class="e" text-anchor="end">yes</text>
-<text x="897.0" y="430.0" class="e" text-anchor="middle">fails</text>
+<text x="897.0" y="279.0" class="e" text-anchor="middle">yes</text>
+<text x="716.0" y="336.5" class="e" text-anchor="end">no</text>
+<text x="897.0" y="360.0" class="e" text-anchor="middle">no</text>
+<text x="716.0" y="401.5" class="e" text-anchor="end">yes</text>
+<text x="897.0" y="530.5" class="e" text-anchor="middle">fails</text>
 </svg>

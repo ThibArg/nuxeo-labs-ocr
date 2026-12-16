@@ -34,13 +34,16 @@ import org.nuxeo.ecm.core.api.NuxeoException;
 import org.nuxeo.ecm.core.api.blobholder.BlobHolder;
 import org.nuxeo.ecm.core.api.blobholder.SimpleBlobHolder;
 import org.nuxeo.ecm.core.convert.api.ConversionException;
+import org.nuxeo.ecm.core.convert.cache.SimpleCachableBlobHolder;
 import org.nuxeo.ecm.core.convert.extension.Converter;
 import org.nuxeo.ecm.core.convert.extension.ConverterDescriptor;
 import org.nuxeo.ecm.platform.mimetype.interfaces.MimetypeRegistry;
+import org.nuxeo.ecm.platform.picture.PictureViewsHelper;
 import org.nuxeo.runtime.api.Framework;
 
 import nuxeo.labs.ocr.OCROptions;
 import nuxeo.labs.ocr.OCRPdfTextHelper;
+import nuxeo.labs.ocr.OCRResult;
 import nuxeo.labs.ocr.OCRService;
 import nuxeo.labs.ocr.OCRTimeLimits;
 
@@ -55,11 +58,15 @@ import nuxeo.labs.ocr.OCRTimeLimits;
  * <ul>
  * <li>a PDF still goes to {@code pdf2text} first, and is OCRed only when it has no text layer (see
  * {@link OCRPdfTextHelper});</li>
- * <li>an image is OCRed.</li>
+ * <li>an image is OCRed, except the placeholder Nuxeo sets in the views of a Picture while it computes them.</li>
  * </ul>
  * The OCR runs in the transaction of the fulltext extraction: it is bounded by {@value #PROP_MAX_PAGES} pages and by
  * {@value #PROP_MAX_DURATION}, and always ends before the transaction times out (see {@link OCRTimeLimits}). Only the
  * pages processed are indexed. An OCR failure is logged and never breaks the indexing.
+ * <p>
+ * The text of a successful OCR is returned in a holder the conversion service caches by blob digest: the fulltext
+ * extraction reads all the blobs of a document each time one changes, and the others are not OCRed again. A skipped
+ * or failed OCR, or one stopped by the time limit, is not cached: the next extraction tries again.
  *
  * @since 2025.1
  */
@@ -104,6 +111,9 @@ public class OCRFulltextConverter implements Converter {
             }
         } else if (!enabled) {
             return new SimpleBlobHolder(Blobs.createBlob(""));
+        } else if (isPicturePlaceholder(blob)) {
+            log.debug("Placeholder of a picture view, not OCRed: {}", blob::getFilename);
+            return new SimpleBlobHolder(Blobs.createBlob(""));
         }
 
         Duration timeLimit = timeLimit();
@@ -112,7 +122,8 @@ public class OCRFulltextConverter implements Converter {
                     blob.getFilename());
             return new SimpleBlobHolder(Blobs.createBlob(text));
         }
-        var options = OCROptions.DEFAULT.withMaxPages(maxPages()).withTimeLimit(timeLimit);
+        int maxPages = maxPages();
+        var options = OCROptions.DEFAULT.withMaxPages(maxPages).withTimeLimit(timeLimit);
         long start = System.currentTimeMillis();
         try {
             var result = Framework.getService(OCRService.class).ocr(blob, options);
@@ -122,6 +133,9 @@ public class OCRFulltextConverter implements Converter {
             if (result.truncated()) {
                 log.info("Fulltext OCR of the blob {} stopped after {} page(s), in {} ms", blob.getFilename(),
                         result.pageCount(), result.durationMs());
+            }
+            if (isComplete(result, maxPages)) {
+                return new SimpleCachableBlobHolder(Blobs.createBlob(text));
             }
         } catch (NuxeoException e) {
             if (Thread.currentThread().isInterrupted() || ExceptionUtils.hasInterruptedCause(e)) {
@@ -133,6 +147,22 @@ public class OCRFulltextConverter implements Converter {
                     System.currentTimeMillis() - start, e);
         }
         return new SimpleBlobHolder(Blobs.createBlob(text));
+    }
+
+    /**
+     * @return {@code true} if the blob is the image Nuxeo sets in each view of a Picture until the views are computed:
+     *         it holds no text
+     */
+    protected boolean isPicturePlaceholder(Blob blob) {
+        return new PictureViewsHelper().getEmptyPicturePath().lastSegment().equals(blob.getFilename());
+    }
+
+    /**
+     * Tells whether the result is the one another OCR of the same blob would give, and can be cached: it is not cut
+     * by the time limit. A result cut by the page limit is complete in that sense.
+     */
+    protected boolean isComplete(OCRResult result, int maxPages) {
+        return !result.truncated() || (maxPages > 0 && result.pageCount() >= maxPages);
     }
 
     protected int maxPages() {

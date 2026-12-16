@@ -562,7 +562,7 @@ nuxeo.labs.ocr.fulltext.enabled=true
 
 When enabled, the fulltext extraction of Nuxeo:
 
-- OCRs the **images** (PNG, JPEG, TIFF, BMP).
+- OCRs the **images** (PNG, JPEG, TIFF, BMP), except the placeholder image of the Picture views (see [below](#picture-documents-and-the-fulltext-option)).
 - Still extracts the text of a **PDF** as usual, and OCRs it only when it finds almost no text (fewer than `nuxeo.labs.ocr.pdf.min.chars` characters), which is the case of a scan.
 
 The text is only given to the search of Nuxeo: it is not stored in a field of the document, and you cannot read it or use it.
@@ -573,7 +573,7 @@ The OCR runs inside the transaction of the text extraction, so it is bounded: at
 
 The text extraction runs in the `common` work queue of Nuxeo (4 threads by default), shared with other background tasks (notifications, conversions, ...), and a conversion to text requested by a client (REST `@convert`, `Blob.Convert`) runs in the request. Each scan holds its thread for the time of its OCR, within the limits above. For volumes, use the [automatic OCR](#automatic-ocr).
 
-A file indexed without OCR (time limit, OCR failure) is not retried. Note that Nuxeo caches the result of a conversion by file digest (`nuxeo.conversion.cache.*`): a new extraction of the same file can return the cached text until the cache drops it or Nuxeo restarts. For scans that must be found, use the [automatic OCR](#automatic-ocr).
+Each time a file of a document is added or replaced, Nuxeo extracts the text of **all** the files of the document again. The text of a successful OCR is kept in the conversion cache of Nuxeo, by file digest (`nuxeo.conversion.cache.*`), on each node, until the cache drops it or Nuxeo restarts: while it is there, the files that did not change are not OCRed again. A file indexed without OCR (not enough time left, OCR failure), or whose OCR was stopped by the time limit, is not cached, and nothing retries it: it is only OCRed again at the next extraction of its document. For scans that must be found, use the [automatic OCR](#automatic-ocr).
 
 > [!WARNING]
 > **Existing documents and the `extractBinaryFulltext` bulk action.** This bulk action of Nuxeo processes the documents by batches of 10, and **a batch shares a single transaction** (5 minutes by default). The time limit above applies to the time left in that transaction: the first long scans of a batch use it up, and the next documents of the batch are indexed without OCR (one WARN each, the bulk command still ends as successful). It is fine for a few short scans per batch. To OCR existing scans in volume, use the [automatic OCR](#automatic-ocr) and `OCR.ProcessDocuments`, which run outside any transaction.
@@ -587,7 +587,9 @@ A PDF mixing text pages and scanned pages has enough text to be considered a reg
 
 ### Picture Documents and the Fulltext Option
 
-Nuxeo extracts the text of all the files of a document, and the 5 views of a Picture (`Thumbnail`, `Small`, `Medium`, `FullHD`, `OriginalJpeg`) are files too. With this option, adding a Picture OCRs its file, and also each view: either the placeholder images Nuxeo sets while it computes the views (5 OCRs for no text), or the computed views (the same text up to 5 times, `OriginalJpeg` being a full-size image). Which ones depends on what is there when the extraction runs.
+Nuxeo extracts the text of all the files of a document, and the 5 views of a Picture (`Thumbnail`, `Small`, `Medium`, `FullHD`, `OriginalJpeg`) are files too. With this option, the file of a Picture is OCRed when the OCR can read it (not a Photoshop or RAW file, for example), and each computed view is OCRed too: the same text up to 5 times, with noise from the small views, `OriginalJpeg` being a full-size image. Nuxeo computes the views in the background after the upload, and their save starts a new extraction: the file is read again, from the cache when its OCR succeeded.
+
+The placeholder image Nuxeo sets in the views until they are computed is never OCRed: it holds no text. It is recognized by its file name, `empty_picture.png` by default: an image of yours with this name is not OCRed by this option either.
 
 To OCR the file only, exclude the views from the text extraction of the repository, in an XML extension (for example in Nuxeo Studio). For a MongoDB repository:
 
