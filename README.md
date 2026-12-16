@@ -30,7 +30,7 @@ A Nuxeo LTS 2025 plugin (2025.16 or later) that adds OCR to Nuxeo, using an exte
   nuxeo.labs.ocr.automatic.enabled=true
   # To also OCR images (plugin handles a rendition, based on the XML contribution. It does not OCR file:content):
   nuxeo.labs.ocr.automatic.pictures.enabled=true     # Default is false
-  # No Nuxeo fulltest index
+  # No Nuxeo fulltext index
   nuxeo.labs.ocr.fulltext.enabled=false      # Default value
   ```
 
@@ -42,7 +42,7 @@ A Nuxeo LTS 2025 plugin (2025.16 or later) that adds OCR to Nuxeo, using an exte
       <xpath>product:scannedUsageDoc</xpath>
       <!-- Only application/pdf will be handled when no explicit <mime-type> is declared.
            You can add more. For example: -->
-      <mime-type>application/pd</mime-type>
+      <mime-type>application/pdf</mime-type>
       <mime-type>image/tiff</mime-type>
     </automatic>
   </extension>
