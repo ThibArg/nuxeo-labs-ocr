@@ -5,7 +5,12 @@
 >
 > Do not use as is for now.
 
-A Nuxeo LTS 2025 plugin (2025.16 or later) that adds OCR to Nuxeo, using an external tool ([Tesseract](https://tesseractocr.org) by default): extract the text from scanned PDFs or images, on demand or automatically:
+A Nuxeo LTS 2025 plugin (2025.16 or later) that adds OCR to Nuxeo, using an external tool ([Tesseract](https://tesseractocr.org) by default): extract the text from scanned PDFs or images, on demand or automatically.
+
+> [!IMPORTANT]
+> This is a **Nuxeo Presales Sandbox plugin**: it is not part of the Nuxeo Platform and it is **not
+> supported**. If you need the feature, **we strongly recommend that a Nuxeo Partner forks the code
+> and takes ownership** (tuning, maintenance, support).x
 
 ## TL;DR
 
@@ -49,7 +54,7 @@ A Nuxeo LTS 2025 plugin (2025.16 or later) that adds OCR to Nuxeo, using an exte
   ```
 
 > [!TIP]
-> There are limits (number of pages, ...), to avoid overloading the server, or getting a transaction timeout error
+> There are limits set to avoid overloading the server, or getting a transaction timeout error
 > etc. if a file takes too much time to process (hundreds of pages, big resolution, etc.). Limits can be tuned, see
 > the configuration parameters.
 
@@ -58,11 +63,6 @@ OCR is exposed as a **service with pluggable providers**:
 * The plugin ships one provider, [Tesseract](https://github.com/tesseract-ocr/tesseract), which is the default.
   * **Important**: Installing the Marketplace package is not enough: **Tesseract must be installed in your Nuxeo Docker image**. See [Install Tesseract](#1-install-tesseract-in-the-nuxeo-docker-image): it is a couple of lines in your Dockerfile. 
 * Other OCR engines can be added later, by this plugin or by yours, without changing the operations or the code calling the service.
-
-> [!IMPORTANT]
-> This is a **Nuxeo Presales Sandbox plugin**: it is not part of the Nuxeo Platform and it is **not
-> supported**. If you need the feature, **we strongly recommend that a Nuxeo Partner forks the code
-> and takes ownership** (tuning, maintenance, support).
 
 ## Table of Content
 
