@@ -1,5 +1,10 @@
 # Nuxeo Labs OCR
 
+> [!IMPORTANT]
+> This repository has moved to
+> [nuxeo-sandbox/nuxeo-labs-ocr](https://github.com/nuxeo-sandbox/nuxeo-labs-ocr)
+> and is archived. Please use the new location.
+
 > [!WARNING]
 > This is **work in progress**. It will be forked to [Nuxeo Presales Sandboxes](https://github.com/nuxeo-sandbox) once ready.
 >
