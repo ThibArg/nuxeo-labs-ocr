@@ -142,6 +142,8 @@ public class TesseractOCRProvider implements OCRProvider {
 
     public static final String CMD_LIST_LANGS = "ocr-tesseract-list-langs";
 
+    public static final String CMD_VERSION = "ocr-tesseract-version";
+
     public static final String CMD_PDFTOPPM = "ocr-pdftoppm";
 
     public static final String CMD_TIFF_SPLIT = "ocr-tiff-split";
@@ -172,6 +174,9 @@ public class TesseractOCRProvider implements OCRProvider {
 
     // ImageMagick prints the number of pages once per page
     protected static final Pattern TIFF_PAGES = Pattern.compile("\\s*(\\d{1,9})\\s*");
+
+    // First line of tesseract --version: "tesseract 4.1.1", or "tesseract v5.3.0.20221214" for some builds
+    protected static final Pattern VERSION_LINE = Pattern.compile("\\s*tesseract\\s+v?(\\d[\\w.+-]*)\\s*");
 
     // Line of the ocr-image-size output: width, height and EXIF orientation (TopLeft, RightTop, Undefined, ...)
     protected static final Pattern IMAGE_SIZE = Pattern.compile("\\s*(\\d{1,9}) (\\d{1,9})(?: ([A-Za-z]+))?\\s*");
@@ -213,6 +218,26 @@ public class TesseractOCRProvider implements OCRProvider {
         return Framework.getService(CommandLineExecutorService.class)
                         .getCommandAvailability(CMD_TESSERACT)
                         .isAvailable();
+    }
+
+    /**
+     * @return the version printed by {@code tesseract --version} ({@code 4.1.1}), {@code null} if it cannot be read
+     */
+    @Override
+    public String getVersion() {
+        List<String> output;
+        try {
+            output = exec(CMD_VERSION, new CmdParameters()).getOutput();
+        } catch (NuxeoException e) {
+            log.debug("Cannot read the version of Tesseract", e);
+            return null;
+        }
+        return output.stream()
+                     .map(VERSION_LINE::matcher)
+                     .filter(Matcher::matches)
+                     .findFirst()
+                     .map(m -> m.group(1))
+                     .orElse(null);
     }
 
     @Override

@@ -235,6 +235,7 @@ public class TestOCROperations {
         JsonNode mock = providers.get(0);
         assertEquals(MockOCRProvider.NAME, mock.get("name").asText());
         assertTrue(mock.get("available").asBoolean());
+        assertEquals(MockOCRProvider.VERSION, mock.get("version").asText());
         assertEquals(MockOCRProvider.DEFAULT_LANGUAGES, mock.get("defaultLanguages").asText());
         assertEquals(2, mock.get("availableLanguages").size());
         assertEquals(3, mock.get("supportedMimeTypes").size());
@@ -243,5 +244,20 @@ public class TestOCROperations {
         assertEquals("tesseract", tesseract.get("name").asText());
         assertEquals("eng+fra", tesseract.get("defaultLanguages").asText());
         assertEquals(5, tesseract.get("supportedMimeTypes").size());
+        // x.y.z when Tesseract is installed on the machine
+        String version = tesseract.get("version").asText();
+        assertTrue(version, tesseract.get("available").asBoolean() ? version.matches("\\d+\\.\\d+\\.\\d+.*")
+                : OCRGetInfoOp.UNKNOWN_VERSION.equals(version));
+    }
+
+    @Test
+    public void testGetInfoUnknownVersion() throws Exception {
+        MockOCRProvider.version = null;
+        try {
+            JsonNode json = MAPPER.readTree(run(OCRGetInfoOp.ID, null, new HashMap<>()).getString());
+            assertEquals(OCRGetInfoOp.UNKNOWN_VERSION, json.get("providers").get(0).get("version").asText());
+        } finally {
+            MockOCRProvider.version = MockOCRProvider.VERSION;
+        }
     }
 }

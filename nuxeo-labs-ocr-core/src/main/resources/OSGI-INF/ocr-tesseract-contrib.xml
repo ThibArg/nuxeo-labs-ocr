@@ -33,6 +33,15 @@
       <installationDirective>Tesseract must be installed in the Nuxeo Docker image, see the README of nuxeo-labs-ocr.</installationDirective>
     </command>
 
+    <!-- Prints the version of Tesseract on its first line: "tesseract 4.1.1". Used by OCR.GetInfo -->
+    <command name="ocr-tesseract-version" enabled="true">
+      <commandLine>tesseract</commandLine>
+      <parameterString>--version</parameterString>
+      <testParameterString>--version</testParameterString>
+      <timeout>60s</timeout>
+      <installationDirective>Tesseract must be installed in the Nuxeo Docker image, see the README of nuxeo-labs-ocr.</installationDirective>
+    </command>
+
     <!--
       Converts the pages #{firstPage} to #{lastPage} of a PDF to images. #{imageFormat} is png or jpeg.
     -->

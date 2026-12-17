@@ -38,10 +38,13 @@ import nuxeo.labs.ocr.OCRService;
  *
  * @since 2025.1
  */
-@Operation(id = OCRGetInfoOp.ID, category = Constants.CAT_CONVERSION, label = "OCR: Get Info", description = "Returns a JSON blob describing the OCR setup: defaultProvider, and providers, an array with, for each provider, name, available, defaultLanguages, availableLanguages and supportedMimeTypes. Use it to check an installation.")
+@Operation(id = OCRGetInfoOp.ID, category = Constants.CAT_CONVERSION, label = "OCR: Get Info", description = "Returns a JSON blob describing the OCR setup: defaultProvider, and providers, an array with, for each provider, name, available, version, defaultLanguages, availableLanguages and supportedMimeTypes. Use it to check an installation.")
 public class OCRGetInfoOp {
 
     public static final String ID = "OCR.GetInfo";
+
+    /** Value of {@code version} when the provider does not give it. */
+    public static final String UNKNOWN_VERSION = "unknown - check OCRProvider#getVersion";
 
     @Context
     protected OCRService ocrService;
@@ -52,9 +55,11 @@ public class OCRGetInfoOp {
         for (String name : ocrService.getProviderNames()) {
             var provider = ocrService.getProvider(name);
             boolean available = provider.isAvailable();
+            String version = available ? provider.getVersion() : null;
             var info = new LinkedHashMap<String, Object>();
             info.put("name", name);
             info.put("available", available);
+            info.put("version", version == null ? UNKNOWN_VERSION : version);
             info.put("defaultLanguages", provider.getDefaultLanguages());
             info.put("availableLanguages", available ? provider.getAvailableLanguages() : List.of());
             info.put("supportedMimeTypes", provider.getSupportedMimeTypes());

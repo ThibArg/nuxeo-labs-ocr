@@ -55,6 +55,13 @@ public interface OCRProvider {
     boolean isAvailable();
 
     /**
+     * @return the version of the engine, for example {@code 4.1.1}, or {@code null} if the provider cannot tell
+     */
+    default String getVersion() {
+        return null;
+    }
+
+    /**
      * @return the language(s) used when the caller does not specify any
      */
     String getDefaultLanguages();

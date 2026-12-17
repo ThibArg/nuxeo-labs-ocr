@@ -42,6 +42,11 @@ public class MockOCRProvider implements OCRProvider {
 
     public static final String PDF_CONTENT = "mock searchable pdf";
 
+    public static final String VERSION = "1.0-mock";
+
+    // The version returned by getVersion(), null for an unknown one. Reset it after use
+    public static volatile String version = VERSION;
+
     // The last options received, for the tests to check what the callers passed
     public static volatile OCROptions lastOptions;
 
@@ -93,6 +98,11 @@ public class MockOCRProvider implements OCRProvider {
     @Override
     public boolean isAvailable() {
         return true;
+    }
+
+    @Override
+    public String getVersion() {
+        return version;
     }
 
     @Override

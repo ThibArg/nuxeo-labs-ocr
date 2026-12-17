@@ -132,7 +132,7 @@ USER 900
 
 Then install the plugin as any other Marketplace package (typically as a dependency of your Studio project).
 
-To check the installation, call the `OCR.GetInfo` operation: it tells if Tesseract is available and lists the installed languages.
+To check the installation, call the `OCR.GetInfo` operation: it tells if Tesseract is available, gives its version and lists the installed languages.
 
 ### Languages
 
@@ -305,7 +305,26 @@ function run(input, params) {
 
 ### `OCR.GetInfo`
 
-No input, no parameter. Returns a JSON blob describing the setup: the default provider and, for each provider, whether it is available, its default languages, the installed languages and the supported mime types.
+No input, no parameter. Returns a JSON blob describing the setup: the default provider and, for each provider, whether it is available, its version, its default languages, the installed languages and the supported mime types. For example, with Tesseract and the English and French languages:
+
+```json
+{
+  "defaultProvider": "tesseract",
+  "providers": [
+    {
+      "name": "tesseract",
+      "available": true,
+      "version": "4.1.1",
+      "defaultLanguages": "eng+fra",
+      "availableLanguages": ["eng", "fra"],
+      "supportedMimeTypes": ["application/pdf", "image/bmp", "image/jpeg", "image/png", "image/tiff"]
+    }
+  ]
+}
+```
+
+- `available`: whether the provider can run. For Tesseract, whether the `tesseract` command is installed. When it is `false`, `availableLanguages` is empty.
+- `version`: as returned by the provider (`tesseract --version` for Tesseract), or `unknown - check OCRProvider#getVersion` when the provider is not available or cannot tell.
 
 ### `OCR.ProcessDocuments`
 
@@ -664,6 +683,7 @@ A provider is a class implementing `nuxeo.labs.ocr.OCRProvider`, registered with
 - `init(OCRProviderDescriptor)` receives the `<parameter>` values of the contribution.
 - `close()` is called when the service stops (shutdown, or hot reload in dev mode): release there what `init` acquired (HTTP client, connection pool, ...). A new instance is created when the service starts again. It does nothing by default.
 - It must honor `OCROptions.maxPages()` and, as far as it can, `OCROptions.timeLimit()`, and flag its result `truncated` when it stops before the end of the document.
+- `getVersion()` is optional: it returns `null` by default, and `OCR.GetInfo` then shows `unknown - check OCRProvider#getVersion`.
 - Callers select it with the `provider` parameter, or it becomes the default with `nuxeo.labs.ocr.default.provider=myEngine`.
 - `<provider name="tesseract" enabled="false" />` removes a provider.
 
@@ -674,7 +694,7 @@ A provider is a class implementing `nuxeo.labs.ocr.OCRProvider`, registered with
 - **Synchronous.** `OCR.ExtractText` and `OCR.ToSearchablePDF` run the OCR in the calling thread, inside its transaction, and only `nuxeo.labs.ocr.sync.max.concurrent` at a time per node (503 above). An asynchronous event handler does not change that: it also runs in a transaction. For large documents or large volumes, use the [Automatic OCR](#automatic-ocr) or `OCR.ProcessDocuments`, which run in the background, outside any transaction.
 - **Searchable PDF size.** Pages are embedded as JPEG images at the configured resolution: the result can be bigger than the original PDF.
 - **Permissions.** Any user allowed to call Automation can call the operations, which use CPU. Restrict them if needed, as for any operation.
-- **Overriding the commands.** The command lines (`ocr-tesseract`, `ocr-tesseract-list-langs`, `ocr-pdftoppm`, `ocr-pdfinfo`, `ocr-pdfinfo-boxes`, `ocr-pdfunite`, `ocr-tiff-split`, `ocr-tiff-pages`, `ocr-image-size`, `ocr-image-orient`) are regular `CommandLineExecutor` contributions and can be overridden, for example to set an absolute path.
+- **Overriding the commands.** The command lines (`ocr-tesseract`, `ocr-tesseract-list-langs`, `ocr-pdftoppm`, `ocr-pdfinfo`, `ocr-pdfinfo-boxes`, `ocr-pdfunite`, `ocr-tiff-split`, `ocr-tiff-pages`, `ocr-image-size`, `ocr-image-orient`, `ocr-tesseract-version`) are regular `CommandLineExecutor` contributions and can be overridden, for example to set an absolute path.
 
 ## How to Build and Deploy
 

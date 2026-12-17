@@ -668,6 +668,40 @@ public class TestTesseractOCRProvider {
     }
 
     @Test
+    public void testVersion() {
+        assumeTesseract();
+        String version = provider.getVersion();
+        assertTrue(version, version != null && version.matches("\\d+\\.\\d+\\.\\d+.*"));
+    }
+
+    /**
+     * @return a provider whose commands print {@code output}, or fail when it is {@code null}
+     */
+    protected TesseractOCRProvider printingProvider(List<String> output) {
+        return new TesseractOCRProvider() {
+            @Override
+            protected ExecResult exec(String command, CmdParameters params) {
+                if (output == null) {
+                    throw new NuxeoException("The command " + command + " failed");
+                }
+                return new ExecResult(command, output, 0, 0);
+            }
+        };
+    }
+
+    @Test
+    public void testVersionParsing() {
+        // Whether Tesseract is installed or not: the outputs of tesseract --version are given
+        assertEquals("4.1.1", printingProvider(List.of("tesseract 4.1.1", " leptonica-1.80.0")).getVersion());
+        assertEquals("5.5.5",
+                printingProvider(List.of("tesseract 5.5.5", " leptonica-1.87.0", "  libgif 5.2.2")).getVersion());
+        assertEquals("5.3.0.20221214", printingProvider(List.of("tesseract v5.3.0.20221214")).getVersion());
+        assertNull(printingProvider(List.of("command not found")).getVersion());
+        assertNull(printingProvider(List.of()).getVersion());
+        assertNull(printingProvider(null).getVersion());
+    }
+
+    @Test
     public void testDpiAboveMaxDpiIsRejected() throws Exception {
         Blob blob = OCRTestUtils.imageBlob(TEXT_1);
         var e = assertThrows(NuxeoException.class,
