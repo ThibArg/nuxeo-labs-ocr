@@ -419,6 +419,9 @@ nuxeo.labs.ocr.automatic.enabled=true
 
 For example, when `file:content` is the only configured field, the text of the main file is at the XPath `ocr:results/0/text`.
 
+> [!TIP]
+> If you want to display it in WebUI, see the [`ocr-resuls-in-ui` example](README-Examples/ocr-resuls-in-ui.md).
+
 ### Configuration
 
 To handle other mime types, other fields, or only some document types or facets, contribute to the `automatic` extension point. In a Studio XML extension, for example:
