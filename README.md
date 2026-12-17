@@ -66,19 +66,7 @@ OCR is exposed as a **service with pluggable providers**:
 
 ## Table of Content
 
-* [How it Works](#how-it-works)
-* [Tesseract - Default Provider](#tesseract---default-provider)
-  * [Install Tesseract in the Nuxeo Docker Image](#install-tesseract-in-the-nuxeo-docker-image)
-  * [Languages](#languages)
-* [Configuration](#configuration)
-* [Automation Operations](#automation-operations)
-* [Automatic OCR vs Fulltext](#automatic-ocr-vs-fulltext)
-* [Automatic OCR](#automatic-ocr)
-* [Fulltext Indexing of Scans](#fulltext-indexing-of-scans)
-* [Java API](#java-api)
-* [Adding an OCR Provider](#adding-an-ocr-provider)
-* [Good to Know](#good-to-know)
-* [How to Build and Deploy](#how-to-build-and-deploy)
+(_Use GitHub table of content_)
 
 ## How it Works
 
