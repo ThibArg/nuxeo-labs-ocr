@@ -68,8 +68,8 @@ OCR is exposed as a **service with pluggable providers**:
 
 * [How it Works](#how-it-works)
 * [Tesseract - Default Provider](#tesseract---default-provider)
-  * [Install Tesseract in the Nuxeo Docker Image](#1-install-tesseract-in-the-nuxeo-docker-image)
-  * [Languages](#2-languages)
+  * [Install Tesseract in the Nuxeo Docker Image](#install-tesseract-in-the-nuxeo-docker-image)
+  * [Languages](#languages)
 * [Configuration](#configuration)
 * [Automation Operations](#automation-operations)
 * [Automatic OCR vs Fulltext](#automatic-ocr-vs-fulltext)
@@ -104,7 +104,7 @@ Everything runs locally, inside the Nuxeo container: no document leaves the serv
 
 ## Tesseract - Default Provider
 
-### 1. Install Tesseract in the Nuxeo Docker Image
+### Install Tesseract in the Nuxeo Docker Image
 
 > [!IMPORTANT]
 > The installation must be done as root.
@@ -130,11 +130,11 @@ RUN dnf -y install tesseract $(for lang in ${OCR_LANGS}; do echo "tesseract-lang
 USER 900
 ```
 
-Then install the plugin as any other Marketplace package.
+Then install the plugin as any other Marketplace package (typically as a dependency of your Studio project).
 
 To check the installation, call the `OCR.GetInfo` operation: it tells if Tesseract is available and lists the installed languages.
 
-### 2. Languages
+### Languages
 
 Tesseract needs one data file (`<code>.traineddata`) per language. Codes have three letters (`eng`, `fra`, `deu`, `ara`, ...) and are combined with `+`: `eng+fra`.
 
@@ -142,7 +142,7 @@ There are two ways to deploy the languages you need. They do not add up: when yo
 
 #### • Language packages, in the Dockerfile
 
-This is the simplest way. Set the `OCR_LANGS` build argument of the Dockerfile snippet above, with one code per language, separated by spaces:
+This is the simplest way. Set the `OCR_LANGS` build argument of the Dockerfile snippet above, with one code per language, separated by spaces (no need for `eng`, it is always installed by default):
 
 ```bash
 docker build --build-arg OCR_LANGS="fra deu ara" -t my-nuxeo .
@@ -160,7 +160,7 @@ services:
         - "OCR_LANGS=fra deu ara"
 ```
 
-The languages are part of the image: to add or remove one later, change `OCR_LANGS`, rebuild the image and recreate the container (for example `docker compose up -d --build`). Restarting the container is not enough. A package installed in a running container (`dnf install` as root) is lost when the container is recreated. To add languages without rebuilding, use your own data folder (below).
+The languages are part of the image: to **add or remove one later**, change `OCR_LANGS`, **rebuild the image and recreate the container**. To add languages without rebuilding, use your own data folder (below).
 
 #### • Your own data folder
 
