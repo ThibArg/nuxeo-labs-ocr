@@ -90,7 +90,7 @@ text{font-family:Helvetica, Arial, sans-serif;fill:#222}
 <text x="360.0" y="1011.1" class="s" text-anchor="middle">always, also when the OCR fails</text>
 <rect x="170.0" y="1045.0" width="380.0" height="77.0" rx="6" fill="#d3ecd5" stroke="#2e7d32" stroke-width="1.5"/>
 <text x="360.0" y="1066.5" class="t" text-anchor="middle">The result</text>
-<text x="360.0" y="1082.1" class="s" text-anchor="middle">text: form feeds become line breaks</text>
+<text x="360.0" y="1082.1" class="s" text-anchor="middle">text: one empty line at most, no end spaces</text>
 <text x="360.0" y="1097.1" class="s" text-anchor="middle">pageCount: the pages done</text>
 <text x="360.0" y="1112.1" class="s" text-anchor="middle">truncated: pages left (max.pages or time limit)</text>
 <path d="M360.0,950.0 L360.0,974.0" fill="none" stroke="#777" stroke-width="1.6" marker-end="url(#m777)"/>

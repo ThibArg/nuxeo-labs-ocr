@@ -41,6 +41,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 
 import javax.imageio.ImageIO;
 
@@ -231,6 +232,9 @@ public class TestTesseractOCRProvider {
         // Pages are in order, and separated by line breaks rather than form feeds
         assertTrue(result.text().indexOf(TEXT_1) < result.text().indexOf(TEXT_2));
         assertEquals(-1, result.text().indexOf('\f'));
+        // At most one empty line in a row, no space at the end of a line
+        assertFalse(result.text(), result.text().contains("\n\n\n"));
+        assertFalse(result.text(), Pattern.compile("\\h$", Pattern.MULTILINE).matcher(result.text()).find());
     }
 
     @Test
@@ -699,6 +703,21 @@ public class TestTesseractOCRProvider {
         assertNull(printingProvider(List.of("command not found")).getVersion());
         assertNull(printingProvider(List.of()).getVersion());
         assertNull(printingProvider(null).getVersion());
+    }
+
+    @Test
+    public void testTextCleanup() {
+        // Whether Tesseract is installed or not: the text is given. As Tesseract outputs it for a bank statement
+        assertEquals("EVERGREEN NATIONAL\n\nAccount statement\nStatement period",
+                TesseractOCRProvider.cleanText(
+                        "EVERGREEN NATIONAL\n\n \n\n \n\n \n\nAccount statement\nStatement period\n\f"));
+        // Line breaks of any platform, spaces, tabs and no-break spaces at the end of a line
+        assertEquals("one\ntwo\nthree\nfour", TesseractOCRProvider.cleanText("one \r\ntwo\t\rthree\u00a0\nfour"));
+        // Pages: one empty line between them, as between paragraphs, and none at the start or at the end
+        assertEquals("page 1\n\npage 2", TesseractOCRProvider.cleanText("\n \npage 1\n\fpage 2\n\f\n"));
+        // A single empty line, the spaces at the start of a line and inside a line are kept
+        assertEquals("a\n\n  b  c", TesseractOCRProvider.cleanText("a\n\n  b  c"));
+        assertEquals("", TesseractOCRProvider.cleanText(" \n\f\n \t\n"));
     }
 
     @Test

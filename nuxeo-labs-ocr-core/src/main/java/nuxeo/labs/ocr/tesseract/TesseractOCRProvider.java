@@ -209,6 +209,15 @@ public class TesseractOCRProvider implements OCRProvider {
     // Anything else is rejected: the value ends up on a command line and in a file path.
     protected static final Pattern LANGUAGE_PATTERN = Pattern.compile("[A-Za-z0-9_]+(/[A-Za-z0-9_]+)?");
 
+    // Line breaks of any platform, and the form feed that ends each page in the output of Tesseract
+    protected static final Pattern LINE_BREAK = Pattern.compile("\\r\\n?|\\f");
+
+    // Spaces, tabs, no-break spaces... at the end of a line: a line holding only a space becomes empty
+    protected static final Pattern TRAILING_SPACES = Pattern.compile("\\h+$", Pattern.MULTILINE);
+
+    // More than one empty line in a row
+    protected static final Pattern EMPTY_LINES = Pattern.compile("\\n{3,}");
+
     protected static final int SC_BAD_REQUEST = 400;
 
     protected static final int SC_PAYLOAD_TOO_LARGE = 413;
@@ -367,8 +376,7 @@ public class TesseractOCRProvider implements OCRProvider {
                 text.append(ocrChunk(job, done + 1, last, parts));
                 done = last;
             }
-            // Tesseract ends each page with a form feed, which is not a valid XML character
-            String result = text.toString().replace('\f', '\n').strip();
+            String result = cleanText(text.toString());
             Blob pdf = job.searchablePdf() ? mergeParts(parts, job, blob) : null;
             return new OCRResult(NAME, languages, result, pdf, done, System.currentTimeMillis() - start, done < total);
         } catch (IOException e) {
@@ -378,6 +386,20 @@ public class TesseractOCRProvider implements OCRProvider {
                 FileUtils.deleteQuietly(workDir.toFile());
             }
         }
+    }
+
+    /**
+     * Cleans the text of Tesseract, which holds many empty lines (or lines of spaces) for the blank areas of a page,
+     * and a form feed (not a valid XML character) at the end of each page: line breaks become {@code \n}, form feeds
+     * too, spaces at the end of a line are removed, empty lines in a row are reduced to one, and the text is stripped.
+     * Spaces at the start of a line and inside a line are kept.
+     *
+     * @since 2025.1
+     */
+    public static String cleanText(String text) {
+        String result = LINE_BREAK.matcher(text).replaceAll("\n");
+        result = TRAILING_SPACES.matcher(result).replaceAll("");
+        return EMPTY_LINES.matcher(result).replaceAll("\n\n").strip();
     }
 
     /**

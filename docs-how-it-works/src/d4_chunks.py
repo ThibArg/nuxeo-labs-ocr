@@ -78,7 +78,7 @@ def build():
     svg.arrow([(stop.right, stop.cy), (LANE, stop.cy)], GREY, head=False)
     k = svg.box(X, j.bottom + 24, NW, "prov", ["Work folder deleted"], ["always, also when the OCR fails"])
     result = svg.box(X, k.bottom + 24, NW, "ok", ["The result"],
-                     ["text: form feeds become line breaks", "pageCount: the pages done",
+                     ["text: one empty line at most, no end spaces", "pageCount: the pages done",
                       "truncated: pages left (max.pages or time limit)"])
     down(svg, j, k)
     down(svg, k, result)

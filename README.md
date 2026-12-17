@@ -414,7 +414,7 @@ nuxeo.labs.ocr.automatic.enabled=true
 | `durationMs` | integer | Duration of the OCR, in milliseconds. |
 | `date` | date | When the OCR was done. |
 | `digest` | string | Digest of the file that was OCRed: its text needs no new OCR. |
-| `text` | string | The text. |
+| `text` | string | The text. Spaces at the end of a line are removed, and several empty lines in a row are reduced to one (between paragraphs and between pages). |
 | `truncated` | boolean | `true` when `text` is not the text of the whole file: pages beyond `nuxeo.labs.ocr.tesseract.max.pages` were not OCRed, or the text was cut to `nuxeo.labs.ocr.text.max.chars`. |
 
 For example, when `file:content` is the only configured field, the text of the main file is at the XPath `ocr:results/0/text`.
