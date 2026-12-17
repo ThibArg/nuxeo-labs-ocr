@@ -41,6 +41,7 @@ import org.nuxeo.ecm.platform.mimetype.interfaces.MimetypeRegistry;
 import org.nuxeo.ecm.platform.picture.PictureViewsHelper;
 import org.nuxeo.runtime.api.Framework;
 
+import nuxeo.labs.ocr.OCRMimeTypes;
 import nuxeo.labs.ocr.OCROptions;
 import nuxeo.labs.ocr.OCRPdfTextHelper;
 import nuxeo.labs.ocr.OCRResult;
@@ -100,7 +101,7 @@ public class OCRFulltextConverter implements Converter {
         Blob blob = blobHolder.getBlob();
         boolean enabled = Framework.isBooleanPropertyTrue(PROP_ENABLED);
         String text = "";
-        if (MimetypeRegistry.PDF_MIMETYPE.equals(blob.getMimeType())) {
+        if (MimetypeRegistry.PDF_MIMETYPE.equals(OCRMimeTypes.normalize(blob.getMimeType()))) {
             BlobHolder extracted = OCRPdfTextHelper.extract(blobHolder, parameters);
             if (!enabled) {
                 return extracted;

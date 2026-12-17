@@ -111,6 +111,18 @@ public class TestOCRAutomaticConfiguration {
     }
 
     @Test
+    public void testMimeTypesAreNormalized() {
+        var config = new OCRAutomaticConfiguration(true, List.of("image/jpeg", "image/x-bitmap"), List.of(), List.of(),
+                List.of(), false, List.of());
+        // Aliases of the mimetype registry, on both sides, parameters and case
+        assertTrue(config.acceptsMimeType("image/pjpeg"));
+        assertTrue(config.acceptsMimeType("Image/JPEG; charset=binary"));
+        assertTrue(config.acceptsMimeType("image/bmp"));
+        assertFalse(config.acceptsMimeType("image/png"));
+        assertFalse(config.acceptsMimeType(null));
+    }
+
+    @Test
     @Deploy("nuxeo.labs.ocr.nuxeo-labs-ocr-core.tests:OSGI-INF/test-automatic-doctype-file-contrib.xml")
     public void testDocumentTypeAccepted() throws Exception {
         OCRAutomaticConfiguration config = ocrService.getAutomaticConfiguration();

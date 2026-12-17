@@ -33,6 +33,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -53,6 +54,7 @@ import org.nuxeo.ecm.platform.commandline.executor.api.ExecResult;
 import org.nuxeo.ecm.platform.mimetype.interfaces.MimetypeRegistry;
 import org.nuxeo.runtime.api.Framework;
 
+import nuxeo.labs.ocr.OCRMimeTypes;
 import nuxeo.labs.ocr.OCROptions;
 import nuxeo.labs.ocr.OCRProvider;
 import nuxeo.labs.ocr.OCRResult;
@@ -65,6 +67,7 @@ import nuxeo.labs.ocr.OCRResult;
  * of the image). Tesseract always reads a list of images written by this provider, never the caller's file itself.
  * <p>
  * A source with a page whose image would exceed {@link #PROP_MAX_PIXELS} is refused, before any page is converted.
+ * A JPEG with an EXIF orientation (a phone photo) is turned upright with ImageMagick first: Tesseract ignores it.
  * <p>
  * The pages are processed by chunks of {@link #PROP_CHUNK_PAGES} pages, up to {@link #PROP_MAX_PAGES} and to the
  * limits of the call: the texts of the chunks are appended, and their searchable PDFs, on request, are merged with
@@ -153,7 +156,11 @@ public class TesseractOCRProvider implements OCRProvider {
 
     public static final String CMD_IMAGE_SIZE = "ocr-image-size";
 
+    public static final String CMD_IMAGE_ORIENT = "ocr-image-orient";
+
     protected static final String TIFF_MIMETYPE = "image/tiff";
+
+    protected static final String JPEG_MIMETYPE = "image/jpeg";
 
     // Line of the pdfinfo output giving the number of pages
     protected static final Pattern PDFINFO_PAGES = Pattern.compile("Pages:\\s+(\\d{1,9})\\s*");
@@ -166,28 +173,31 @@ public class TesseractOCRProvider implements OCRProvider {
     // ImageMagick prints the number of pages once per page
     protected static final Pattern TIFF_PAGES = Pattern.compile("\\s*(\\d{1,9})\\s*");
 
-    // Line of the ocr-image-size output: width and height
-    protected static final Pattern IMAGE_SIZE = Pattern.compile("\\s*(\\d{1,9}) (\\d{1,9})\\s*");
+    // Line of the ocr-image-size output: width, height and EXIF orientation (TopLeft, RightTop, Undefined, ...)
+    protected static final Pattern IMAGE_SIZE = Pattern.compile("\\s*(\\d{1,9}) (\\d{1,9})(?: ([A-Za-z]+))?\\s*");
+
+    // Orientations of an image displayed as it is stored
+    protected static final Set<String> UPRIGHT = Set.of("TopLeft", "Undefined");
 
     // Image type -> ImageMagick coder, put before the path so that ImageMagick reads nothing but this type
-    protected static final Map<String, String> CODERS = Map.of("image/png", "png", "image/jpeg", "jpeg", TIFF_MIMETYPE,
+    protected static final Map<String, String> CODERS = Map.of("image/png", "png", JPEG_MIMETYPE, "jpeg", TIFF_MIMETYPE,
             "tiff", "image/bmp", "bmp");
 
     // Mime type -> file extension given to the source file
     protected static final Map<String, String> SUPPORTED = Map.of(MimetypeRegistry.PDF_MIMETYPE, "pdf", "image/png",
-            "png", "image/jpeg", "jpg", TIFF_MIMETYPE, "tif", "image/bmp", "bmp");
+            "png", JPEG_MIMETYPE, "jpg", TIFF_MIMETYPE, "tif", "image/bmp", "bmp");
 
     // Image type -> accepted signatures (first bytes, in hex). Tesseract reads a file it does not recognize as an image
     // as a list of image paths to OCR: the content of an image is checked before anything runs.
     protected static final Map<String, List<String>> SIGNATURES = Map.of("image/png", List.of("89504e470d0a1a0a"),
-            "image/jpeg", List.of("ffd8ff"), TIFF_MIMETYPE, List.of("49492a00", "4d4d002a"), "image/bmp",
+            JPEG_MIMETYPE, List.of("ffd8ff"), TIFF_MIMETYPE, List.of("49492a00", "4d4d002a"), "image/bmp",
             List.of("424d"));
 
     // Length of the longest signature, in bytes
     protected static final int SIGNATURE_LENGTH = 8;
 
     protected static final Map<String, String> EXTENSIONS = Map.of("pdf", MimetypeRegistry.PDF_MIMETYPE, "png",
-            "image/png", "jpg", "image/jpeg", "jpeg", "image/jpeg", "tif", "image/tiff", "tiff", "image/tiff", "bmp",
+            "image/png", "jpg", JPEG_MIMETYPE, "jpeg", JPEG_MIMETYPE, "tif", "image/tiff", "tiff", "image/tiff", "bmp",
             "image/bmp");
 
     // A Tesseract language is a traineddata file name, possibly in a sub-folder (script/Latin).
@@ -246,9 +256,34 @@ public class TesseractOCRProvider implements OCRProvider {
      * @param workDir the work folder of the call, deleted at the end
      * @param maxPixels the maximum number of pixels of a page image, 0 for no limit: a source with a larger page is
      *            refused
+     * @param autoOrient whether the source is a JPEG to turn upright before the OCR, from its EXIF orientation
      */
     protected record Job(Path input, String mimeType, String languages, int dpi, int psm, boolean searchablePdf,
-            Path workDir, long maxPixels) {
+            Path workDir, long maxPixels, boolean autoOrient) {
+
+        /**
+         * @return this job, with its image turned upright before the OCR
+         */
+        protected Job autoOriented() {
+            return new Job(input, mimeType, languages, dpi, psm, searchablePdf, workDir, maxPixels, true);
+        }
+    }
+
+    /**
+     * Size and EXIF orientation of a page (frame) of an image.
+     */
+    protected record ImageFrame(long width, long height, String orientation) {
+
+        protected double pixels() {
+            return (double) width * height;
+        }
+
+        /**
+         * @return {@code true} if the image is displayed as it is stored: no EXIF orientation, or the default one
+         */
+        protected boolean isUpright() {
+            return orientation == null || UPRIGHT.contains(orientation);
+        }
     }
 
     @Override
@@ -270,7 +305,7 @@ public class TesseractOCRProvider implements OCRProvider {
         try (var source = blob.getCloseableFile("." + SUPPORTED.get(mimeType))) {
             workDir = Files.createTempDirectory(Environment.getDefault().getTemp().toPath(), "nxocr-");
             var job = new Job(source.getFile().toPath(), mimeType, languages, dpi, psm, options.searchablePdf(),
-                    workDir, maxPixels());
+                    workDir, maxPixels(), false);
             int total = countPages(job);
             int maxPages = maxPages(options);
             int toProcess = maxPages > 0 ? Math.min(total, maxPages) : total;
@@ -279,7 +314,7 @@ public class TesseractOCRProvider implements OCRProvider {
                         + total + " pages, more than the limit of " + toProcess, SC_PAYLOAD_TOO_LARGE);
             }
             // Before any page is converted: a page too large is refused, not sent to pdftoppm, magick or Tesseract
-            checkPageSizes(job, toProcess);
+            job = checkPages(job, toProcess);
             long deadline = deadline(start, options.timeLimit());
 
             /*
@@ -370,27 +405,39 @@ public class TesseractOCRProvider implements OCRProvider {
     }
 
     /**
-     * Fails when one of the first {@code pages} pages of the source would give an image of more than
-     * {@link Job#maxPixels()} pixels. The sizes are read without decoding any pixel, before any page is converted:
-     * no oversized image is created nor sent to Tesseract.
+     * Reads the size of the pages to OCR without decoding any pixel, before any page is converted, and fails when one
+     * of them would give an image of more than {@link Job#maxPixels()} pixels: no oversized image is created nor sent
+     * to Tesseract. Also reads the EXIF orientation of a JPEG, even without a pixel limit.
+     *
+     * @return the job, set to turn its image upright first when it is a JPEG with an EXIF orientation
      */
-    protected void checkPageSizes(Job job, int pages) {
-        if (job.maxPixels() <= 0) {
-            return;
+    protected Job checkPages(Job job, int pages) {
+        boolean jpeg = JPEG_MIMETYPE.equals(job.mimeType());
+        if (job.maxPixels() <= 0 && !jpeg) {
+            return job;
         }
-        List<Double> pixels = MimetypeRegistry.PDF_MIMETYPE.equals(job.mimeType()) ? pdfPagePixels(job, pages)
-                : imagePixels(job, pages);
+        List<ImageFrame> frames = List.of();
+        List<Double> pixels;
+        if (MimetypeRegistry.PDF_MIMETYPE.equals(job.mimeType())) {
+            pixels = pdfPagePixels(job, pages);
+        } else {
+            frames = imageFrames(job, pages);
+            pixels = frames.stream().map(ImageFrame::pixels).toList();
+        }
         if (pixels.size() != pages) {
             // Never OCR a page whose size could not be checked
             throw new NuxeoException("Cannot read the size of the " + pages + " page(s) to OCR");
         }
-        for (int i = 0; i < pages; i++) {
-            if (pixels.get(i) > job.maxPixels()) {
-                throw new NuxeoException("The page " + (i + 1) + " is too large to OCR: "
-                        + Math.round(pixels.get(i)) + " pixels, " + PROP_MAX_PIXELS + ": " + job.maxPixels(),
-                        SC_PAYLOAD_TOO_LARGE);
+        if (job.maxPixels() > 0) {
+            for (int i = 0; i < pages; i++) {
+                if (pixels.get(i) > job.maxPixels()) {
+                    throw new NuxeoException("The page " + (i + 1) + " is too large to OCR: "
+                            + Math.round(pixels.get(i)) + " pixels, " + PROP_MAX_PIXELS + ": " + job.maxPixels(),
+                            SC_PAYLOAD_TOO_LARGE);
+                }
             }
         }
+        return jpeg && !frames.get(0).isUpright() ? job.autoOriented() : job;
     }
 
     /**
@@ -415,23 +462,23 @@ public class TesseractOCRProvider implements OCRProvider {
     }
 
     /**
-     * @return the number of pixels of each of the first {@code pages} pages (frames) of the image, read without
-     *         decoding them
+     * @return the size and EXIF orientation of each of the first {@code pages} pages (frames) of the image, read
+     *         without decoding them
      */
-    protected List<Double> imagePixels(Job job, int pages) {
+    protected List<ImageFrame> imageFrames(Job job, int pages) {
         var params = new CmdParameters();
         params.addNamedParameter("imageType", CODERS.get(job.mimeType()));
         params.addNamedParameter("inputFilePath", job.input().toString());
         // From the first frame: ImageMagick fails to ping a TIFF from another one
         params.addNamedParameter("frames", frames(1, pages));
-        var pixels = new ArrayList<Double>();
+        var frames = new ArrayList<ImageFrame>();
         for (String line : exec(CMD_IMAGE_SIZE, params).getOutput()) {
             Matcher m = IMAGE_SIZE.matcher(line);
             if (m.matches()) {
-                pixels.add(Double.parseDouble(m.group(1)) * Double.parseDouble(m.group(2)));
+                frames.add(new ImageFrame(Long.parseLong(m.group(1)), Long.parseLong(m.group(2)), m.group(3)));
             }
         }
-        return pixels;
+        return frames;
     }
 
     /**
@@ -448,7 +495,7 @@ public class TesseractOCRProvider implements OCRProvider {
                 case MimetypeRegistry.PDF_MIMETYPE -> rasterize(job, chunkDir, first, last);
                 // Tesseract reads only the first page of a TIFF named in a list
                 case TIFF_MIMETYPE -> splitTiff(job, chunkDir, first, last);
-                default -> List.of(job.input());
+                default -> List.of(job.autoOrient() ? orient(job, chunkDir) : job.input());
             };
             // Tesseract reads the listed images as a single multi-page document. It always gets a list written here:
             // the caller's bytes are never read as a list
@@ -518,6 +565,23 @@ public class TesseractOCRProvider implements OCRProvider {
         params.addNamedParameter("outputPattern", dir.resolve("page-%06d." + extension).toString());
         exec(CMD_TIFF_SPLIT, params);
         return listPages(dir, "TIFF");
+    }
+
+    /**
+     * Turns a JPEG upright from its EXIF orientation, with ImageMagick: Tesseract ignores the orientation, and reads
+     * the text of a photo taken sideways as garbage.
+     *
+     * @return the upright image
+     */
+    protected Path orient(Job job, Path dir) throws IOException {
+        // Same formats as for a PDF, see rasterize
+        String extension = job.searchablePdf() ? "jpg" : "png";
+        var params = new CmdParameters();
+        params.addNamedParameter("tempDir", dir.toString());
+        params.addNamedParameter("inputFilePath", job.input().toString());
+        params.addNamedParameter("outputFilePath", dir.resolve("page-000001." + extension).toString());
+        exec(CMD_IMAGE_ORIENT, params);
+        return listPages(dir, "JPEG").get(0);
     }
 
     /**
@@ -623,10 +687,11 @@ public class TesseractOCRProvider implements OCRProvider {
     }
 
     /**
-     * @return the supported mime type of the blob, from its mime type or else from its file extension
+     * @return the supported mime type of the blob, from its normalized mime type (an alias such as {@code image/pjpeg}
+     *         gives {@code image/jpeg}) or else from its file extension
      */
     protected String resolveMimeType(Blob blob) {
-        String mimeType = blob.getMimeType();
+        String mimeType = OCRMimeTypes.normalize(blob.getMimeType());
         if (mimeType != null && SUPPORTED.containsKey(mimeType)) {
             return mimeType;
         }

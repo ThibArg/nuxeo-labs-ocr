@@ -70,6 +70,7 @@ import org.nuxeo.ecm.platform.picture.api.PictureView;
 import org.nuxeo.runtime.api.Framework;
 import org.nuxeo.runtime.transaction.TransactionHelper;
 
+import nuxeo.labs.ocr.OCRMimeTypes;
 import nuxeo.labs.ocr.OCROptions;
 import nuxeo.labs.ocr.OCRPdfTextHelper;
 import nuxeo.labs.ocr.OCRResult;
@@ -191,7 +192,7 @@ public class OCRDocumentProcessor {
             if (candidate == null) {
                 continue;
             }
-            if (MimetypeRegistry.PDF_MIMETYPE.equals(candidate.blob().getMimeType())
+            if (MimetypeRegistry.PDF_MIMETYPE.equals(OCRMimeTypes.normalize(candidate.blob().getMimeType()))
                     && hasTextLayer(candidate.blob())) {
                 log.debug("Document {}, {}: the PDF has a text layer, no OCR", docId, xpath);
                 continue;

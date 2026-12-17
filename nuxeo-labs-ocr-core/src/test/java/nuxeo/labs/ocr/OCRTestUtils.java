@@ -25,6 +25,9 @@ import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
 import javax.imageio.IIOImage;
@@ -89,6 +92,54 @@ public class OCRTestUtils {
         var out = new ByteArrayOutputStream();
         ImageIO.write(renderText(text), "png", out);
         return blob(out.toByteArray(), "image/png", "scan.png");
+    }
+
+    public static Blob jpegBlob(String text) throws IOException {
+        var out = new ByteArrayOutputStream();
+        ImageIO.write(renderText(text), "jpeg", out);
+        return blob(out.toByteArray(), "image/jpeg", "photo.jpg");
+    }
+
+    /**
+     * @return a JPEG as a phone stores a photo taken sideways: the image of the text turned a quarter counterclockwise,
+     *         with the EXIF orientation 6 (RightTop), which tells to turn it a quarter clockwise to display it
+     */
+    public static Blob sidewaysPhotoBlob(String text) throws IOException {
+        BufferedImage upright = renderText(text);
+        var stored = new BufferedImage(upright.getHeight(), upright.getWidth(), BufferedImage.TYPE_INT_RGB);
+        var g = stored.createGraphics();
+        try {
+            g.translate(0, upright.getWidth());
+            g.rotate(-Math.PI / 2);
+            g.drawImage(upright, 0, 0, null);
+        } finally {
+            g.dispose();
+        }
+        var out = new ByteArrayOutputStream();
+        ImageIO.write(stored, "jpeg", out);
+        return blob(withExifOrientation(out.toByteArray(), 6), "image/jpeg", "photo.jpg");
+    }
+
+    /**
+     * @return the JPEG with an EXIF segment holding only the orientation, right after its start marker
+     */
+    protected static byte[] withExifOrientation(byte[] jpeg, int orientation) {
+        // TIFF header (little endian), then a single entry: tag 0x0112 (orientation), type SHORT, count 1
+        var tiff = ByteBuffer.allocate(26).order(ByteOrder.LITTLE_ENDIAN);
+        tiff.put((byte) 'I').put((byte) 'I').putShort((short) 42).putInt(8);
+        tiff.putShort((short) 1);
+        tiff.putShort((short) 0x0112).putShort((short) 3).putInt(1).putShort((short) orientation).putShort((short) 0);
+        tiff.putInt(0);
+        var payload = new ByteArrayOutputStream();
+        payload.writeBytes("Exif\0\0".getBytes(StandardCharsets.US_ASCII));
+        payload.writeBytes(tiff.array());
+        int length = payload.size() + 2;
+        var out = new ByteArrayOutputStream();
+        out.write(jpeg, 0, 2);
+        out.writeBytes(new byte[] { (byte) 0xFF, (byte) 0xE1, (byte) (length >> 8), (byte) length });
+        out.writeBytes(payload.toByteArray());
+        out.write(jpeg, 2, jpeg.length - 2);
+        return out.toByteArray();
     }
 
     /**

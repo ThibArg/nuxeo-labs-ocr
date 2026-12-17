@@ -27,6 +27,8 @@ import org.nuxeo.ecm.core.api.DocumentModel;
 import org.nuxeo.ecm.platform.mimetype.interfaces.MimetypeRegistry;
 import org.nuxeo.ecm.platform.picture.api.ImagingDocumentConstants;
 
+import nuxeo.labs.ocr.OCRMimeTypes;
+
 /**
  * The effective configuration of the automatic OCR, with the defaults applied.
  *
@@ -84,8 +86,13 @@ public record OCRAutomaticConfiguration(boolean enabled, List<String> mimeTypes,
                 descriptor.isPicturesEnabled(), descriptor.getPictureViews());
     }
 
+    /**
+     * @return {@code true} if the mime type is one of {@link #mimeTypes()}, both normalized: {@code image/pjpeg}
+     *         matches {@code image/jpeg}
+     */
     public boolean acceptsMimeType(String mimeType) {
-        return mimeType != null && mimeTypes.contains(mimeType);
+        String type = OCRMimeTypes.normalize(mimeType);
+        return type != null && mimeTypes.stream().map(OCRMimeTypes::normalize).anyMatch(type::equals);
     }
 
     /**

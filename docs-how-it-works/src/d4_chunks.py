@@ -41,7 +41,8 @@ def build():
     e = svg.box(X, 380, NW, "prov", ["Chunk folder chunk-N"], ["in the work folder"], fill="#ffffff")
     f = svg.box(X, 452, NW, "prov", ["Page images of the chunk"],
                 ["PDF: pdftoppm -f -l, at the dpi", "TIFF: magick, frames [a-b]", "PNG, JPEG, BMP: the file as is",
-                 "PNG for a text, JPEG for a searchable PDF"], ["ocr-pdftoppm, ocr-tiff-split"], fill="#ffffff")
+                 "sideways JPEG: magick -auto-orient", "PNG for a text, JPEG for a searchable PDF"],
+                ["ocr-pdftoppm, ocr-tiff-split, ocr-image-orient"], fill="#ffffff")
     g = svg.box(X, f.bottom + 24, NW, "prov", ["List file of the images"],
                 ["Tesseract never reads the caller's file"], fill="#ffffff")
     h = svg.box(X, g.bottom + 24, NW, "prov", ["One tesseract run"],

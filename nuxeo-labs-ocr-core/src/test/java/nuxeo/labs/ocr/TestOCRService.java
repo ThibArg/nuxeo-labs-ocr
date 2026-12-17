@@ -156,6 +156,14 @@ public class TestOCRService {
     }
 
     @Test
+    public void testCanOCRNormalizesTheMimeType() {
+        // An alias of the mimetype registry, with parameters and in upper case
+        assertTrue(ocrService.canOCR(MockOCRProvider.NAME, "image/pjpeg"));
+        assertTrue(ocrService.canOCR(MockOCRProvider.NAME, " Image/PNG; charset=binary"));
+        assertFalse(ocrService.canOCR(MockOCRProvider.NAME, "image/x-bitmap"));
+    }
+
+    @Test
     @Deploy("nuxeo.labs.ocr.nuxeo-labs-ocr-core.tests:OSGI-INF/test-disable-tesseract-contrib.xml")
     public void testProviderCanBeDisabled() {
         assertEquals(List.of(MockOCRProvider.NAME), ocrService.getProviderNames());

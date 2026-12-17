@@ -153,7 +153,9 @@ public class OCRServiceImpl extends DefaultComponent implements OCRService {
     public boolean canOCR(String providerName, String mimeType) {
         String name = StringUtils.isBlank(providerName) ? getDefaultProviderName() : providerName;
         var provider = providers.get(name);
-        return provider != null && mimeType != null && provider.getSupportedMimeTypes().contains(mimeType)
+        String type = OCRMimeTypes.normalize(mimeType);
+        return provider != null && type != null
+                && provider.getSupportedMimeTypes().stream().map(OCRMimeTypes::normalize).anyMatch(type::equals)
                 && provider.isAvailable();
     }
 

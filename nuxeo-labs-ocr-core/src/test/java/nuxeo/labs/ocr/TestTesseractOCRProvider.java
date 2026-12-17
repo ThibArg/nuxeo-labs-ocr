@@ -154,6 +154,73 @@ public class TestTesseractOCRProvider {
     }
 
     @Test
+    public void testMimeTypeAliases() throws Exception {
+        assumeTesseract();
+        // Normalized with the mimetype registry, not found from the file extension: there is none
+        Blob jpeg = OCRTestUtils.jpegBlob(TEXT_1);
+        jpeg.setMimeType("image/pjpeg");
+        jpeg.setFilename("photo");
+        assertTrue(provider.ocr(jpeg, OCROptions.text("eng")).text().contains(TEXT_1));
+        Blob png = OCRTestUtils.imageBlob(TEXT_1);
+        png.setMimeType("Image/PNG; charset=binary");
+        png.setFilename("scan");
+        assertTrue(provider.ocr(png, OCROptions.text("eng")).text().contains(TEXT_1));
+    }
+
+    protected void assumeOrient() {
+        assumeTesseract();
+        assumeTrue("ImageMagick (magick) is not installed",
+                commandLineService.getCommandAvailability(TesseractOCRProvider.CMD_IMAGE_ORIENT).isAvailable());
+    }
+
+    protected List<String> commands(List<Exec> execs) {
+        return execs.stream().map(Exec::command).toList();
+    }
+
+    @Test
+    public void testSidewaysPhotoIsTurnedUpright() throws Exception {
+        assumeOrient();
+        var execs = new ArrayList<Exec>();
+        var images = new ArrayList<Dimension>();
+        Blob photo = OCRTestUtils.sidewaysPhotoBlob(TEXT_1);
+        OCRResult result = recordingProvider(execs, images).ocr(photo, OCROptions.text("eng"));
+        assertTrue(result.text(), result.text().contains(TEXT_1));
+        // Stored 400 x 1600, sent upright
+        assertEquals(List.of(new Dimension(1600, 400)), images);
+        assertEquals(List.of(TesseractOCRProvider.CMD_IMAGE_SIZE, TesseractOCRProvider.CMD_IMAGE_ORIENT,
+                TesseractOCRProvider.CMD_TESSERACT), commands(execs));
+
+        // Also in a searchable PDF
+        result = provider.ocr(photo, OCROptions.searchablePdf("eng"));
+        assertTrue(result.text(), result.text().contains(TEXT_1));
+        assertEquals(1, OCRTestUtils.pdfPageCount(result.searchablePdf()));
+    }
+
+    @Test
+    @WithFrameworkProperty(name = TesseractOCRProvider.PROP_MAX_PIXELS, value = "0")
+    public void testSidewaysPhotoWithoutMaxPixels() throws Exception {
+        assumeOrient();
+        var execs = new ArrayList<Exec>();
+        var images = new ArrayList<Dimension>();
+        // Without a pixel limit, the orientation of a JPEG is still read
+        OCRResult result = recordingProvider(execs, images).ocr(OCRTestUtils.sidewaysPhotoBlob(TEXT_1),
+                OCROptions.text("eng"));
+        assertTrue(result.text(), result.text().contains(TEXT_1));
+        assertEquals(List.of(new Dimension(1600, 400)), images);
+    }
+
+    @Test
+    public void testUprightJpegIsSentAsIs() throws Exception {
+        assumeTesseract();
+        var execs = new ArrayList<Exec>();
+        var images = new ArrayList<Dimension>();
+        OCRResult result = recordingProvider(execs, images).ocr(OCRTestUtils.jpegBlob(TEXT_1), OCROptions.text("eng"));
+        assertTrue(result.text(), result.text().contains(TEXT_1));
+        assertEquals(List.of(TesseractOCRProvider.CMD_IMAGE_SIZE, TesseractOCRProvider.CMD_TESSERACT),
+                commands(execs));
+    }
+
+    @Test
     public void testScannedPdf() throws Exception {
         assumeTesseract();
         OCRResult result = provider.ocr(OCRTestUtils.scannedPdfBlob(TEXT_1, TEXT_2), OCROptions.text("eng"));
@@ -568,6 +635,22 @@ public class TestTesseractOCRProvider {
             // Rejected before any command runs, whether Tesseract is installed or not
             var e = assertThrows(NuxeoException.class, () -> provider.ocr(blob, OCROptions.text("eng")));
             assertTrue(e.getMessage(), e.getMessage().contains("is not a valid image/png image"));
+            assertEquals(400, e.getStatusCode());
+        } finally {
+            Files.deleteIfExists(target);
+        }
+    }
+
+    @Test
+    public void testContentOfAnAliasIsChecked() throws Exception {
+        Path target = createTempImagePath();
+        try {
+            Blob blob = textDeclaredAsImage(target);
+            blob.setMimeType("image/pjpeg");
+            blob.setFilename("photo");
+            // Normalized to image/jpeg, then rejected before any command runs
+            var e = assertThrows(NuxeoException.class, () -> provider.ocr(blob, OCROptions.text("eng")));
+            assertTrue(e.getMessage(), e.getMessage().contains("is not a valid image/jpeg image"));
             assertEquals(400, e.getStatusCode());
         } finally {
             Files.deleteIfExists(target);

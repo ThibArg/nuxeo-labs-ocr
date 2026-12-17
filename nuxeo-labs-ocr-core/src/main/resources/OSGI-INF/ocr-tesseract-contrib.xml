@@ -88,12 +88,25 @@
     </command>
 
     <!--
-      Prints the width and height of the frames #{frames} ([0-9], 0-based) of an image, one line per frame. -ping: the
-      pixels are not read. #{imageType} (png, jpeg, tiff, bmp) makes ImageMagick read the file as this type only.
+      Prints the width, height and EXIF orientation (TopLeft, RightTop, Undefined, ...) of the frames #{frames} ([0-9],
+      0-based) of an image, one line per frame. -ping: the pixels are not read. #{imageType} (png, jpeg, tiff, bmp)
+      makes ImageMagick read the file as this type only.
     -->
     <command name="ocr-image-size" enabled="true">
       <commandLine>magick</commandLine>
-      <parameterString>identify -ping -quiet -format "%w %h\n" #{imageType}:#{inputFilePath}#{frames}</parameterString>
+      <parameterString>identify -ping -quiet -format "%w %h %[orientation]\n" #{imageType}:#{inputFilePath}#{frames}</parameterString>
+      <testParameterString>-version</testParameterString>
+      <timeout>${nuxeo.labs.ocr.tesseract.timeout:=1800s}</timeout>
+      <installationDirective>ImageMagick 7 (magick) must be installed, it is part of the Nuxeo Docker image.</installationDirective>
+    </command>
+
+    <!--
+      Turns a JPEG upright from its EXIF orientation (a phone photo): Tesseract ignores it. The jpeg: prefix makes
+      ImageMagick read the file as a JPEG only. #{outputFilePath} ends with .png, or .jpg for a searchable PDF.
+    -->
+    <command name="ocr-image-orient" enabled="true">
+      <commandLine>magick</commandLine>
+      <parameterString>-limit memory 256MiB -limit area 64MP -define registry:temporary-path=#{tempDir} -quiet jpeg:#{inputFilePath} -auto-orient #{outputFilePath}</parameterString>
       <testParameterString>-version</testParameterString>
       <timeout>${nuxeo.labs.ocr.tesseract.timeout:=1800s}</timeout>
       <installationDirective>ImageMagick 7 (magick) must be installed, it is part of the Nuxeo Docker image.</installationDirective>

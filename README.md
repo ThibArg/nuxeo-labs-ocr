@@ -88,7 +88,7 @@ The whole flow, with its checks, chunks and limits, is drawn in [docs-how-it-wor
 
 **With the Tesseract (default) provider**, and depending on the [configuration](#configuration-1) (which document type(s), which field(s)):
 
-- An **image** (PNG, JPEG, BMP) is sent to the `tesseract` command line.
+- An **image** (PNG, JPEG, BMP) is sent to the `tesseract` command line. A JPEG with an EXIF orientation (a phone photo taken sideways) is first turned upright with ImageMagick.
 - A **TIFF** is first split into one image per page with ImageMagick (`magick`, already in the Nuxeo Docker image), so that every page is OCRed.
 - A **PDF** is first converted to one image per page with `pdftoppm` (poppler-utils, already in the Nuxeo Docker image).
 
@@ -657,11 +657,12 @@ A provider is a class implementing `nuxeo.labs.ocr.OCRProvider`, registered with
 
 ## Good to Know
 
-- **Mime types.** The Tesseract provider accepts `application/pdf`, `image/png`, `image/jpeg`, `image/tiff` and `image/bmp`. Convert other formats first (for example with `Blob.ToPDF`). The content of an image must match its type: a PNG named `scan.jpg` and declared `image/jpeg` is rejected.
+- **Mime types.** The Tesseract provider accepts `application/pdf`, `image/png`, `image/jpeg`, `image/tiff` and `image/bmp`, and their aliases in the mimetype registry of Nuxeo (`image/pjpeg`, for example). The content of an image must match its type: a PNG named `scan.jpg` and declared `image/jpeg` is rejected.
+- **Other formats** (WebP, GIF, Photoshop, ...). Convert the file first, for example with `magick photo.webp photo.png` or `Blob.ToPDF`, and OCR the result. To have it indexed, store it in a file field of the document; when you do it as the Picture views are computed, use an asynchronous listener: Nuxeo extracts no text from the files saved with the views.
 - **Synchronous.** `OCR.ExtractText` and `OCR.ToSearchablePDF` run the OCR in the calling thread, inside its transaction, and only `nuxeo.labs.ocr.sync.max.concurrent` at a time per node (503 above). An asynchronous event handler does not change that: it also runs in a transaction. For large documents or large volumes, use the [Automatic OCR](#automatic-ocr) or `OCR.ProcessDocuments`, which run in the background, outside any transaction.
 - **Searchable PDF size.** Pages are embedded as JPEG images at the configured resolution: the result can be bigger than the original PDF.
 - **Permissions.** Any user allowed to call Automation can call the operations, which use CPU. Restrict them if needed, as for any operation.
-- **Overriding the commands.** The command lines (`ocr-tesseract`, `ocr-tesseract-list-langs`, `ocr-pdftoppm`, `ocr-pdfinfo`, `ocr-pdfinfo-boxes`, `ocr-pdfunite`, `ocr-tiff-split`, `ocr-tiff-pages`, `ocr-image-size`) are regular `CommandLineExecutor` contributions and can be overridden, for example to set an absolute path.
+- **Overriding the commands.** The command lines (`ocr-tesseract`, `ocr-tesseract-list-langs`, `ocr-pdftoppm`, `ocr-pdfinfo`, `ocr-pdfinfo-boxes`, `ocr-pdfunite`, `ocr-tiff-split`, `ocr-tiff-pages`, `ocr-image-size`, `ocr-image-orient`) are regular `CommandLineExecutor` contributions and can be overridden, for example to set an absolute path.
 
 ## How to Build and Deploy
 
