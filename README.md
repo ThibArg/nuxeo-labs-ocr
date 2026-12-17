@@ -150,6 +150,18 @@ docker build --build-arg OCR_LANGS="fra deu ara" -t my-nuxeo .
 
 Each code installs the `tesseract-langpack-<code>` package (more than 120 are available) in `/usr/share/tesseract/tessdata`.
 
+With Docker Compose, set it in the build arguments of the Nuxeo service:
+
+```yaml
+services:
+  nuxeo:
+    build:
+      args:
+        - "OCR_LANGS=fra deu ara"
+```
+
+The languages are part of the image: to add or remove one later, change `OCR_LANGS`, rebuild the image and recreate the container (for example `docker compose up -d --build`). Restarting the container is not enough. A package installed in a running container (`dnf install` as root) is lost when the container is recreated. To add languages without rebuilding, use your own data folder (below).
+
 #### • Your own data folder
 
 Use this to add a language without rebuilding the image, or to use other models: the more accurate (and slower) ["best" models](https://github.com/tesseract-ocr/tessdata_best), or models you trained.
@@ -197,7 +209,7 @@ The languages used when a caller does not give any are set in `nuxeo.conf` (defa
 nuxeo.labs.ocr.tesseract.languages=eng+fra
 ```
 
-All the default languages must be installed. Asking for a language that is not installed is an error, and the message lists the installed ones.
+All the default languages must be installed. Asking for a language that is not installed is an error, and the message lists the installed ones. As any `nuxeo.conf` change, changing the default languages needs a restart of Nuxeo.
 
 > [!TIP]
 > List only the languages your documents actually use: each additional language makes the OCR slower and can lower its accuracy.
